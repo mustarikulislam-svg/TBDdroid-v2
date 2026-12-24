@@ -20,8 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -110,7 +110,7 @@ fun ForumsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false) {
                     item {
                         TbdHeroHeader(
                             title = stringResource(R.string.nav_forums),
-                            icon = Icons.Default.Forum,
+                            icon = Icons.Outlined.Forum,
                             modifier = Modifier.staggeredAppear(0),
                         )
                     }
@@ -783,7 +783,7 @@ private fun ForumTopicRow(
         Row(verticalAlignment = Alignment.Top) {
             if (topic.pinned) {
                 Icon(
-                    imageVector = Icons.Default.PushPin,
+                    imageVector = Icons.Outlined.PushPin,
                     contentDescription = "Pinned",
                     modifier = Modifier.padding(end = 6.dp, top = 2.dp),
                     tint = MaterialTheme.colorScheme.primary,

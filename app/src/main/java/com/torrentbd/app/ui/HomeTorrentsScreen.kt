@@ -24,8 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -203,7 +203,7 @@ private fun TorrentsHubHeader(state: UiState, vm: MainViewModel) {
             placeholder = { Text("Filter by name") },
             singleLine = true,
             shape = RoundedCornerShape(24.dp),
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.homeQuery.isNotBlank()) {
                     IconButton(
@@ -212,7 +212,7 @@ private fun TorrentsHubHeader(state: UiState, vm: MainViewModel) {
                             vm.setHomeQuery("")
                         },
                     ) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear name filter")
+                        Icon(Icons.Outlined.Clear, contentDescription = "Clear name filter")
                     }
                 }
             },

@@ -22,13 +22,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BrightnessAuto
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -173,9 +173,9 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
             Spacer(Modifier.height(10.dp))
             ExpressiveConnectedGroup(
                 options = listOf(
-                    ConnectedOption(ThemeMode.LIGHT, "Light", Icons.Rounded.LightMode),
-                    ConnectedOption(ThemeMode.DARK, "Dark", Icons.Rounded.DarkMode),
-                    ConnectedOption(ThemeMode.SYSTEM, "System", Icons.Rounded.BrightnessAuto),
+                    ConnectedOption(ThemeMode.LIGHT, "Light", Icons.Outlined.LightMode),
+                    ConnectedOption(ThemeMode.DARK, "Dark", Icons.Outlined.DarkMode),
+                    ConnectedOption(ThemeMode.SYSTEM, "System", Icons.Outlined.BrightnessAuto),
                 ),
                 selected = state.themeMode,
                 onSelect = { vm.setThemeMode(it) },
@@ -341,7 +341,7 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
                         Spacer(Modifier.width(6.dp))
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
+                            imageVector = Icons.Outlined.Refresh,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -385,7 +385,7 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
                                 contentColor = scheme.onPrimary,
                             ),
                         ) {
-                            Icon(Icons.Rounded.Download, null, Modifier.size(16.dp))
+                            Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Install")
                         }
@@ -427,7 +427,7 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
                     },
                     shape = TbdPillShape,
                 ) {
-                    Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp))
+                    Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Clear")
                 }
@@ -470,7 +470,7 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
                     runCatching { uri.openUri("https://github.com/mustarikulislam-svg/TBDdroid-v2") }
                 },
             ) {
-                Icon(Icons.Rounded.OpenInNew, null, Modifier.size(16.dp))
+                Icon(Icons.Outlined.OpenInNew, null, Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Source & Releases on GitHub")
             }

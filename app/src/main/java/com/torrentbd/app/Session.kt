@@ -9,6 +9,7 @@ import android.webkit.CookieManager
 import android.webkit.WebSettings
 import coil.ImageLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -631,12 +632,7 @@ class TbdSession(context: Context) {
             .header("Referer", Tbd.BASE + "/")
             .build()
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body?.string().orEmpty()
-            checkUsable(body)
-            body
-        }
+        executeWithRetry(request, checkBody = true)
     }
 
     internal suspend fun postPage(
@@ -661,12 +657,7 @@ class TbdSession(context: Context) {
             .post(form.toRequestBody(FORM))
             .build()
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body?.string().orEmpty()
-            checkUsable(body)
-            body
-        }
+        executeWithRetry(request, checkBody = true)
     }
 
     /** POST that accepts JSON / plain-text AJAX replies (ajscripts.php tasks). */
@@ -686,14 +677,52 @@ class TbdSession(context: Context) {
             .post(form.toRequestBody(FORM))
             .build()
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body?.string().orEmpty()
-            if (body.contains("<title>Just a moment", ignoreCase = true)) {
-                throw IOException("Cloudflare wants a browser check. Reopen the sign-in page.")
+        executeWithRetry(request, checkBody = false)
+    }
+
+    private suspend fun executeWithRetry(request: Request, checkBody: Boolean): String {
+        val retryCodes = setOf(429, 502, 503, 504)
+        val backoffs = longArrayOf(450L, 1100L)
+        var lastError: IOException? = null
+        for (attempt in 0..backoffs.size) {
+            try {
+                var retryCode: Int? = null
+                val body = client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        if (response.code in retryCodes && attempt < backoffs.size) {
+                            retryCode = response.code
+                            ""
+                        } else {
+                            throw IOException("HTTP ${response.code}")
+                        }
+                    } else {
+                        val text = response.body?.string().orEmpty()
+                        if (checkBody) {
+                            checkUsable(text)
+                        } else if (text.contains("<title>Just a moment", ignoreCase = true)) {
+                            throw IOException("Cloudflare wants a browser check. Reopen the sign-in page.")
+                        }
+                        text
+                    }
+                }
+                if (retryCode != null) {
+                    delay(backoffs[attempt])
+                    continue
+                }
+                return body
+            } catch (e: IOException) {
+                lastError = e
+                val isTransient = e.message?.let { msg ->
+                    retryCodes.any { code -> msg == "HTTP $code" }
+                } == true
+                if (isTransient && attempt < backoffs.size) {
+                    delay(backoffs[attempt])
+                } else {
+                    throw e
+                }
             }
-            body
         }
+        throw lastError ?: IOException("Request failed")
     }
 
     private fun checkUsable(body: String) {
@@ -744,8 +773,22 @@ object TbdImages {
         cached?.let { return it }
         synchronized(this) {
             cached?.let { return it }
-            val created = ImageLoader.Builder(context.applicationContext)
-                .callFactory(TbdHttp.client(context.applicationContext))
+            val appCtx = context.applicationContext
+            val imageClient = TbdHttp.client(appCtx).newBuilder()
+                .addInterceptor(Interceptor { chain ->
+                    val req = chain.request()
+                    val builder = req.newBuilder()
+                    if (req.header("Referer") == null) {
+                        builder.header("Referer", Tbd.BASE + "/")
+                    }
+                    if (req.header("Accept") == null) {
+                        builder.header("Accept", "image/avif,image/webp,image/*,*/*;q=0.8")
+                    }
+                    chain.proceed(builder.build())
+                })
+                .build()
+            val created = ImageLoader.Builder(appCtx)
+                .callFactory(imageClient)
                 .crossfade(true)
                 .build()
             cached = created

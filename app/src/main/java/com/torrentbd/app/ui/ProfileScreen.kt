@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -667,7 +667,7 @@ fun ProfileAvatar(url: String, size: Int, modifier: Modifier = Modifier) {
             )
         } else {
             Icon(
-                imageVector = Icons.Filled.AccountCircle,
+                imageVector = Icons.Outlined.AccountCircle,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

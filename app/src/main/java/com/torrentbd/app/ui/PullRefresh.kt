@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -246,7 +246,7 @@ fun PullToRefresh(
                             ExpressiveLoader(size = 24.dp, contained = false)
                         } else {
                             Icon(
-                                imageVector = Icons.Default.ArrowDownward,
+                                imageVector = Icons.Outlined.ArrowDownward,
                                 contentDescription = "Pull to refresh",
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier

@@ -27,12 +27,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -157,7 +157,7 @@ fun BookmarksScreen(state: UiState, vm: MainViewModel) {
                         if (state.bookmarksLoading) {
                             ExpressiveLoader(size = 18.dp)
                         } else {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh bookmarks")
+                            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh bookmarks")
                         }
                     }
                 }
@@ -240,14 +240,14 @@ fun DownloadHistoryScreen(state: UiState, vm: MainViewModel) {
             onValueChange = vm::setDownloadHistoryQuery,
             placeholder = { Text("Search downloaded torrents") },
             singleLine = true,
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.downloadHistoryQuery.isNotBlank()) {
                     IconButton(onClick = {
                         vm.setDownloadHistoryQuery("")
                         vm.loadDownloadHistory(reset = true)
                     }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                        Icon(Icons.Outlined.Clear, contentDescription = "Clear search")
                     }
                 }
             },
@@ -378,7 +378,7 @@ private fun DownloadHistoryCard(
                     ExpressiveLoader(size = 16.dp)
                 } else {
                     Icon(
-                        Icons.Default.FileDownload,
+                        Icons.Outlined.FileDownload,
                         contentDescription = "Re-download .torrent",
                         tint = MaterialTheme.colorScheme.primary,
                     )
@@ -418,7 +418,7 @@ fun ActivityOverviewScreen(state: UiState, vm: MainViewModel) {
                         ExpressiveLoader(size = 18.dp)
                     } else {
                         IconButton(onClick = { vm.loadActivityFull() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh activity")
+                            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh activity")
                         }
                     }
                 }
@@ -606,14 +606,14 @@ fun NotificationsScreen(state: UiState, vm: MainViewModel) {
             onValueChange = vm::setNotificationsQuery,
             placeholder = { Text("Search notifications") },
             singleLine = true,
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.notificationsQuery.isNotBlank()) {
                     IconButton(onClick = {
                         vm.setNotificationsQuery("")
                         vm.loadNotifications()
                     }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                        Icon(Icons.Outlined.Clear, contentDescription = "Clear search")
                     }
                 }
             },
@@ -791,7 +791,7 @@ fun RequestsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false)
                 FilterChip(
                     selected = state.requestMineOnly,
                     onClick = vm::toggleRequestMine,
-                    label = { Text("My Requests") },
+                    label = { Text("Mine", maxLines = 1, softWrap = false) },
                 )
             }
         }
@@ -829,11 +829,17 @@ fun RequestsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false)
                         label = { Text("All categories") },
                     )
                 }
-                items(state.requestCategories) { (value, label) ->
+                val filteredCats = remember(state.requestCategories) {
+                    state.requestCategories.filter { (value, label) ->
+                        val l = label.trim().lowercase()
+                        value.isNotBlank() && l.isNotBlank() && l != "all" && l != "all categories"
+                    }.distinctBy { it.first }
+                }
+                items(filteredCats) { (value, label) ->
                     FilterChip(
                         selected = state.requestCategory == value,
                         onClick = { vm.setRequestCategory(value) },
-                        label = { Text(label) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
                     )
                 }
             }
@@ -1067,8 +1073,14 @@ private fun RequestCard(item: RequestItem, modifier: Modifier = Modifier, onClic
             )
             Spacer(Modifier.height(5.dp))
             val meta = listOfNotNull(
-                item.bounty.takeIf { it.isNotBlank() }?.let { "Upload $it" },
-                item.seedbonus.takeIf { it.isNotBlank() }?.let { "Bonus $it" },
+                item.bounty.takeIf { it.isNotBlank() }?.let { raw ->
+                    val stripped = raw.replace(Regex("(?i)^upload\\s*:?\\s*"), "").trim()
+                    if (stripped.isNotBlank()) "Upload: $stripped" else null
+                },
+                item.seedbonus.takeIf { it.isNotBlank() }?.let { raw ->
+                    val stripped = raw.replace(Regex("(?i)^(?:seed)?bonus\\s*:?\\s*"), "").trim()
+                    if (stripped.isNotBlank()) "Bonus: $stripped" else null
+                },
                 item.votes.takeIf { it.isNotBlank() }?.let { "Votes $it" },
                 item.expiry.takeIf { it.isNotBlank() }?.let { "Expires $it" },
             )
@@ -1953,7 +1965,7 @@ private fun LocalDownloadCard(
                 entry.location,
             ).filter { it.isNotBlank() }
             Text(
-                text = meta.joinToString("  ?  "),
+                text = meta.joinToString("  ·  "),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1963,12 +1975,12 @@ private fun LocalDownloadCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 TextButton(onClick = onOpenWith, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.downloads_open_with))
                 }
                 TextButton(onClick = onShare, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.downloads_share))
                 }

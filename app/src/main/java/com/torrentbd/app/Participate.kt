@@ -77,7 +77,19 @@ data class RequestFormOptions(
 object ParticipateParser {
 
     private fun clean(value: String?): String =
-        value.orEmpty().replace(Regex("\\s+"), " ").trim()
+        value.orEmpty()
+            .replace(
+                Regex(
+                    "\\b(insert_drive_file|file_upload|file_download|done_all|visibility|visibility_off|" +
+                        "card_giftcard|more_horiz|arrow_drop_up|arrow_drop_down|change_history|open_in_new|" +
+                        "mail|notifications|settings|account_circle|logout|menu|home|search|close|check|" +
+                        "expand_more|chevron_right|info_outline|warning|error|star|thumb_up|reply|delete|" +
+                        "edit|refresh|help|support|bookmark|favorite|shopping_cart|redeem|paid)\\b"
+                ),
+                " ",
+            )
+            .replace(Regex("\\s+"), " ")
+            .trim()
 
     private fun stripTags(value: String): String =
         clean(Jsoup.parse(value).text())
@@ -297,34 +309,39 @@ object ParticipateParser {
                 ?: form.closest(".card, .card-panel, .shop-item, .col")
                 ?: form.parent()
                 ?: form
-            val rowText = clean(row.text())
+            val rowCopy = row.clone()
+            rowCopy.select("script, style, i.material-icons, span.material-icons, .material-icons, button, form").remove()
+            val rowText = clean(rowCopy.text())
             val buttonTitle = clean(button?.attr("title")).lowercase()
             val confirmText = clean(
                 form.selectFirst(".confirm-text")?.attr("value")
                     ?: form.attr("data-confirm-text"),
             )
-            val lowerRow = rowText.lowercase()
+            val lowerRow = (rowText + " " + clean(row.text())).lowercase()
             val unavailable = buttonDisabled || listOf(
                 "min requirements not met", "not met", "insufficient", "not enough",
                 "do not have enough",
             ).any { lowerRow.contains(it) || buttonTitle.contains(it) }
 
             var name = ""
-            if (row.tagName() == "tr") {
-                val cells = row.children().toList()
+            var desc = ""
+            if (rowCopy.tagName() == "tr") {
+                val cells = rowCopy.children().toList()
                     .filter { it.tagName() == "td" || it.tagName() == "th" }
                     .map { clean(it.text()) }
-                name = cells.firstOrNull { cell ->
+                val textCells = cells.filter { cell ->
                     val lower = cell.lowercase()
                     cell.isNotBlank() &&
-                        lower !in listOf("redeem", "proceed") &&
+                        lower !in listOf("redeem", "proceed", "action", "trade") &&
                         !lower.contains("redeem") &&
                         !lower.contains("requirements") &&
                         !lower.contains("insufficient") &&
                         !lower.contains("enough points") &&
-                        !Regex("^[\\d.,]+$").matches(cell) &&
+                        !Regex("^[\\d.,]+(?:\\s*sb)?$", RegexOption.IGNORE_CASE).matches(cell) &&
                         cell.length > 2
-                }.orEmpty()
+                }
+                name = textCells.firstOrNull().orEmpty()
+                desc = textCells.drop(1).joinToString(" · ").take(140)
             }
             if (name.isBlank()) {
                 name = rowText
@@ -351,10 +368,18 @@ object ParticipateParser {
                 hiddenFields.isEmpty() -> "Unrecognised shop form — open the website."
                 else -> ""
             }
+            val cleanDesc = desc.ifBlank {
+                val stripped = clean(
+                    rowText.replace(name, "", ignoreCase = true)
+                        .replace(rawCost, "")
+                        .replace(Regex("(?i)\\b(min requirements not met|redeem|proceed)\\b"), " ")
+                )
+                if (stripped.length > 3 && !stripped.equals(cost, true)) stripped.take(140) else ""
+            }
             items += SeedbonusShopItem(
                 name = name,
                 cost = if (cost.isNotBlank()) "$cost SB" else "",
-                description = rowText.take(180),
+                description = cleanDesc,
                 fields = fields,
                 confirmText = confirmText,
                 redeemable = eligible,

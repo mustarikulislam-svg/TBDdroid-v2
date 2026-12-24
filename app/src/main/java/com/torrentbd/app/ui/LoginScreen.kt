@@ -1,5 +1,6 @@
 package com.torrentbd.app.ui
 
+import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -24,7 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +39,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -58,15 +61,29 @@ fun LoginScreen(state: UiState, vm: MainViewModel) {
     val view = LocalView.current
     val scheme = MaterialTheme.colorScheme
 
+    val isDarkSurface = scheme.background.luminance() < 0.5f
+    val webBgArgb = scheme.surfaceContainerLowest.toArgb()
+
     val webView = remember {
         WebView(context).apply {
+            setBackgroundColor(webBgArgb)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.userAgentString = WebSettings.getDefaultUserAgent(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runCatching { settings.isAlgorithmicDarkeningAllowed = isDarkSurface }
+            }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = WebViewClient()
             loadUrl(Tbd.LOGIN_PAGE)
+        }
+    }
+
+    LaunchedEffect(webBgArgb, isDarkSurface) {
+        webView.setBackgroundColor(webBgArgb)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { webView.settings.isAlgorithmicDarkeningAllowed = isDarkSurface }
         }
     }
 
@@ -136,7 +153,7 @@ fun LoginScreen(state: UiState, vm: MainViewModel) {
                             .background(scheme.surfaceContainerHigh),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
+                            imageVector = Icons.Outlined.Refresh,
                             contentDescription = "Reload login page",
                             tint = scheme.onSurface,
                         )

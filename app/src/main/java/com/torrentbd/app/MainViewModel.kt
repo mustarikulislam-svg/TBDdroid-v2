@@ -15,6 +15,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.torrentbd.app.ui.ExpressivePalette
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -447,16 +448,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             tab = start,
             appLocked = state.appLockEnabled,
         )
-        loadExclusives()
-        loadHomeTorrents(reset = true)
-        if (start == 3) loadForums()
-        if (start == 2) search(reset = true)
-        loadProfile()
-        refreshUnreadCount()
-        maybeCheckUpdate()
+        // Stagger initial network calls to avoid triggering TorrentBD HTTP 503 rate limits.
+        viewModelScope.launch {
+            when (start) {
+                1 -> search(reset = true)
+                2 -> loadForums()
+                3 -> loadProfile()
+                else -> loadExclusives()
+            }
+            delay(220)
+            if (start != 0) loadExclusives() else loadHomeTorrents(reset = true)
+            delay(260)
+            if (start == 0) loadProfile()
+            else if (state.homeTorrents.isEmpty()) loadHomeTorrents(reset = true)
+            delay(320)
+            refreshUnreadCount()
+            delay(400)
+            if (start == 3 && state.hnr == null) loadHnr()
+            maybeCheckUpdate()
+        }
         if (state.backgroundChecks) {
             BackgroundRefresh.schedule(getApplication())
-            BackgroundRefresh.syncNow(getApplication())
         }
         pendingDeepLink?.let { destination ->
             pendingDeepLink = null
@@ -610,7 +622,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 1 -> search(reset = true, keepContent = true)
                 2 -> loadForums(force = true)
-                3 -> loadProfile(force = true)
+                3 -> {
+                    loadProfile(force = true)
+                    if (state.hnr == null && !state.hnrLoading) loadHnr()
+                }
             }
             return
         }
@@ -620,10 +635,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
         when (index) {
             0 -> {
-                loadExclusives(force = true)
+                if (state.exclusives.isEmpty() && !state.exclusivesLoading) loadExclusives()
                 if (state.homeTorrents.isEmpty() && !state.homeLoading) loadHomeTorrents(reset = true)
                 if (state.profile == null && !state.profileLoading) loadProfile()
-                if (state.hnr == null && !state.hnrLoading) loadHnr()
             }
             1 -> if (!state.busy && !state.searched) search(reset = true)
             2 -> if (!state.forumsLoaded && !state.forumsLoading) loadForums()
@@ -3353,7 +3367,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun report(failure: Throwable) {
         val message = failure.message ?: "Request failed"
         if (!looksAuthFailure(message)) {
-            state = state.copy(error = message)
+            val isTransient = message in setOf("HTTP 429", "HTTP 502", "HTTP 503", "HTTP 504")
+            val hasVisibleContent = state.homeTorrents.isNotEmpty() || state.results.isNotEmpty() ||
+                state.exclusives.isNotEmpty() || state.profile != null || state.forums.isNotEmpty()
+            if (isTransient && hasVisibleContent) {
+                return
+            }
+            state = state.copy(
+                error = if (isTransient) "TorrentBD is busy right now ($message). Pull down to retry." else message,
+            )
             return
         }
         if (checkingAuth) return

@@ -34,10 +34,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -269,7 +269,7 @@ fun TorrentResultCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Default.FileDownload,
+                            Icons.Outlined.FileDownload,
                             contentDescription = "Download .torrent",
                             tint = scheme.onPrimaryContainer,
                         )
@@ -372,7 +372,7 @@ fun NoticeBanner(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = if (isError) Icons.Default.ErrorOutline else Icons.Default.CheckCircle,
+                    imageVector = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
                     contentDescription = null,
                     tint = content,
                     modifier = Modifier.size(20.dp),
@@ -430,7 +430,7 @@ fun OfflineChip(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Default.CloudOff,
+                imageVector = Icons.Outlined.CloudOff,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
             )

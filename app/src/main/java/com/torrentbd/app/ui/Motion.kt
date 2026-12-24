@@ -27,6 +27,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -177,9 +178,10 @@ fun Modifier.bouncyClickable(
 fun Modifier.staggeredAppear(index: Int = 0): Modifier = this
 
 /**
- * Material 3 Expressive contained loading indicator: a rounded container holding a soft
- * lobed shape that slowly rotates while morphing between a circle and a bloom.
- * Reduced-motion users get the bloom held still.
+ * Material 3 Expressive contained loading indicator: a rounded tonal container holding a
+ * continuously rotating organic contour that smoothly morphs across four distinct shapes
+ * (7-lobe cookie -> 4-lobe clover -> 9-lobe soft burst -> 5-lobe scallop).
+ * Reduced-motion users get the resting cookie silhouette.
  */
 @Composable
 fun ExpressiveLoader(
@@ -191,21 +193,25 @@ fun ExpressiveLoader(
     val scheme = MaterialTheme.colorScheme
     val indicator = if (color == Color.Unspecified) scheme.primary else color
     val container = if (color == Color.Unspecified) {
-        scheme.secondaryContainer
+        scheme.primaryContainer
     } else {
-        color.copy(alpha = 0.18f)
+        color.copy(alpha = 0.16f)
     }
     Box(
         modifier = modifier
             .size(size)
             .then(
-                if (contained) Modifier.clip(CircleShape).background(container) else Modifier,
+                if (contained) {
+                    Modifier.clip(RoundedCornerShape(percent = 38)).background(container)
+                } else {
+                    Modifier
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
         ExpressiveMorph(
             color = indicator,
-            modifier = Modifier.size(if (contained) size * 0.62f else size),
+            modifier = Modifier.size(if (contained) size * 0.68f else size),
         )
     }
 }
@@ -213,7 +219,7 @@ fun ExpressiveLoader(
 @Composable
 private fun ExpressiveMorph(color: Color, modifier: Modifier) {
     if (rememberReducedMotion()) {
-        LoadingMorph(modifier, color, rotation = 0f, morph = 0.45f)
+        LoadingMorph(modifier, color, rotation = 0f, shapePhase = 0f)
         return
     }
     val transition = rememberInfiniteTransition(label = "expressiveLoader")
@@ -221,55 +227,58 @@ private fun ExpressiveMorph(color: Color, modifier: Modifier) {
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = LinearEasing),
+            animation = tween(durationMillis = 4800, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "loaderRotation",
     )
-    val morph by transition.animateFloat(
+    val shapePhase by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
+        targetValue = 4f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 860, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
         ),
-        label = "loaderMorph",
+        label = "loaderShapePhase",
     )
-    LoadingMorph(modifier, color, rotation = rotation, morph = morph)
+    LoadingMorph(modifier, color, rotation = rotation, shapePhase = shapePhase)
 }
 
 @Composable
-private fun LoadingMorph(modifier: Modifier, color: Color, rotation: Float, morph: Float) {
+private fun LoadingMorph(modifier: Modifier, color: Color, rotation: Float, shapePhase: Float) {
     Canvas(modifier) {
         val radius = size.minDimension / 2f
-        val lobes = 7
-        val count = lobes * 2
-        val outer = radius * (0.74f + 0.26f * morph)
-        val inner = radius * (0.74f - 0.16f * morph)
-        val points = ArrayList<Offset>(count)
+        val samples = 96
+        val stage = shapePhase.toInt() % 4
+        val nextStage = (stage + 1) % 4
+        val rawT = shapePhase - shapePhase.toInt()
+        val t = FastOutSlowInEasing.transform(rawT.coerceIn(0f, 1f))
         val spin = Math.toRadians(rotation.toDouble())
-        for (i in 0 until count) {
-            val angle = spin + i * (2.0 * Math.PI / count) - Math.PI / 2.0
-            val r = if (i % 2 == 0) outer else inner
-            points.add(
-                Offset(
-                    x = center.x + (cos(angle) * r).toFloat(),
-                    y = center.y + (sin(angle) * r).toFloat(),
-                ),
-            )
-        }
         val path = Path()
-        val start = midpointOf(points[count - 1], points[0])
-        path.moveTo(start.x, start.y)
-        for (i in 0 until count) {
-            val current = points[i]
-            val next = points[(i + 1) % count]
-            val mid = midpointOf(current, next)
-            path.quadraticBezierTo(current.x, current.y, mid.x, mid.y)
+        for (i in 0 until samples) {
+            val theta = (i.toDouble() / samples) * (2.0 * Math.PI)
+            val r0 = morphShapeRadius(theta, stage)
+            val r1 = morphShapeRadius(theta, nextStage)
+            val r = (r0 + (r1 - r0) * t) * radius * 0.96f
+            val angle = theta + spin
+            val x = center.x + (cos(angle) * r).toFloat()
+            val y = center.y + (sin(angle) * r).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
         drawPath(path, color)
     }
+}
+
+private fun morphShapeRadius(theta: Double, stage: Int): Float = when (stage) {
+    // 7-lobe cookie
+    0 -> (0.86 + 0.14 * cos(7.0 * theta)).toFloat()
+    // 4-lobe clover
+    1 -> (0.74 + 0.26 * cos(4.0 * theta)).toFloat()
+    // 9-lobe soft burst
+    2 -> (0.88 + 0.12 * cos(9.0 * theta)).toFloat()
+    // 5-lobe scallop
+    else -> (0.80 + 0.20 * cos(5.0 * theta)).toFloat()
 }
 
 private fun midpointOf(a: Offset, b: Offset): Offset =

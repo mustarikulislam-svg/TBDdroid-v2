@@ -28,13 +28,14 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SaveAlt
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -192,9 +193,9 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             if (downloading) {
-                                ExpressiveLoader(size = 16.dp, color = LocalContentColor.current)
+                                ExpressiveLoader(size = 16.dp, color = LocalContentColor.current, contained = false)
                             } else {
-                                Icon(Icons.Default.Download, contentDescription = null)
+                                Icon(Icons.Outlined.Download, contentDescription = null)
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(if (downloading) "Working…" else "Download .torrent")
@@ -208,7 +209,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                 },
                                 shape = TbdPillShape,
                             ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                Icon(Icons.Outlined.PlayArrow, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text("Play trailer")
                             }
@@ -365,7 +366,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                 action = {
                     IconButton(onClick = { expanded = !expanded }) {
                         Icon(
-                            if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                             contentDescription = if (expanded) "Collapse" else "Expand",
                         )
                     }
@@ -538,37 +539,72 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
         }
 
         if (detail.files.isNotEmpty()) {
-            item(key = "files-title") {
-                Text(
-                    text = "Files (${detail.files.size})",
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .staggeredAppear(nextSlot()),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            items(detail.files) { pair ->
-                Row(
+            item(key = "files-card") {
+                val scheme = MaterialTheme.colorScheme
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = scheme.surfaceContainerLowest,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 3.dp, horizontal = 2.dp),
-                    verticalAlignment = Alignment.Top,
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+                        .staggeredAppear(nextSlot()),
                 ) {
-                    Text(
-                        text = pair.first,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = pair.second,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = MonoFontFamily,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                        Text(
+                            text = "Files (${detail.files.size})",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        detail.files.forEachIndexed { idx, pair ->
+                            val cleanPath = pair.first.replace(" / ", "/").replace(Regex("\\s*/\\s*"), "/")
+                            val fileName = cleanPath.substringAfterLast('/')
+                            val folder = cleanPath.substringBeforeLast('/', "").takeIf { it.isNotBlank() && it != fileName }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    if (folder != null) {
+                                        Text(
+                                            text = folder,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text(
+                                        text = fileName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = scheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = pair.second,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = MonoFontFamily,
+                                    color = scheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
+                            if (idx < detail.files.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = scheme.outlineVariant.copy(alpha = 0.22f),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -658,10 +694,10 @@ private fun ScreenshotViewer(
                             modifier = Modifier.padding(horizontal = 10.dp),
                         )
                         IconButton(onClick = { onSave(urls[pagerState.currentPage]) }) {
-                            Icon(Icons.Default.SaveAlt, contentDescription = "Save image", tint = Color.White)
+                            Icon(Icons.Outlined.SaveAlt, contentDescription = "Save image", tint = Color.White)
                         }
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                            Icon(Icons.Outlined.Close, contentDescription = "Close", tint = Color.White)
                         }
                     }
                 }
@@ -734,7 +770,7 @@ private fun ImdbRatingBadge(rating: String, url: String) {
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         ) {
             Icon(
-                imageVector = Icons.Default.Star,
+                imageVector = Icons.Outlined.Star,
                 contentDescription = null,
                 modifier = Modifier.width(16.dp),
             )

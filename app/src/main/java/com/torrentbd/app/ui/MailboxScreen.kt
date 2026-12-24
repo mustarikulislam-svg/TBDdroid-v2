@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -49,7 +49,12 @@ import com.torrentbd.app.UiState
  * retried automatically.
  */
 @Composable
-fun MailboxScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false) {
+fun MailboxScreen(
+    state: UiState,
+    vm: MainViewModel,
+    embedded: Boolean = false,
+    onSubViewChanged: (Boolean) -> Unit = {},
+) {
     var mode by remember { mutableStateOf("list") }
     var activeThreadId by remember { mutableStateOf("") }
     var showDelete by remember { mutableStateOf(false) }
@@ -57,6 +62,10 @@ fun MailboxScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false) 
     var composeSubject by remember { mutableStateOf("") }
     var composeMsg by remember { mutableStateOf("") }
     var replyDraft by remember { mutableStateOf("") }
+
+    LaunchedEffect(mode) {
+        onSubViewChanged(mode != "list")
+    }
 
     // A successful send/reply/delete bumps mailVersion: clear the drafts and leave compose.
     LaunchedEffect(state.mailVersion) {
@@ -194,7 +203,7 @@ private fun MailboxList(
                 if (state.mailboxLoading) {
                     ExpressiveLoader(size = 18.dp, contained = false)
                 } else {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh mailbox")
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Refresh mailbox")
                 }
             }
             OutlinedButton(

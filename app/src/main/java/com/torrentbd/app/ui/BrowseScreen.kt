@@ -36,12 +36,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -63,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -71,9 +73,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.SearchFilters
 import com.torrentbd.app.Tbd
+import com.torrentbd.app.TbdImages
 import com.torrentbd.app.UiState
 
 /**
@@ -176,7 +181,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.BookmarkAdd,
+                            imageVector = Icons.Outlined.BookmarkAdd,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -208,7 +213,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Search,
+                        imageVector = Icons.Outlined.Search,
                         contentDescription = null,
                         tint = scheme.primary,
                         modifier = Modifier.size(22.dp),
@@ -259,7 +264,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
+                                imageVector = Icons.Outlined.Close,
                                 contentDescription = "Clear search",
                                 tint = scheme.onSurface,
                                 modifier = Modifier.size(16.dp),
@@ -284,7 +289,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Tune,
+                        imageVector = Icons.Outlined.Tune,
                         contentDescription = "Toggle filters",
                         tint = if (showFilters || filterCount > 0) scheme.onPrimary
                         else scheme.onSecondaryContainer,
@@ -397,7 +402,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.History,
+                        imageVector = Icons.Outlined.History,
                         contentDescription = null,
                         tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(15.dp),
@@ -502,7 +507,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                             modifier = Modifier.size(64.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Search,
+                                imageVector = Icons.Outlined.Search,
                                 contentDescription = null,
                                 tint = scheme.primary,
                                 modifier = Modifier.size(28.dp),
@@ -545,14 +550,31 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                ExpressiveCategoryPoster(
-                                    category = torrent.category,
-                                    seedKey = torrent.id.ifBlank { torrent.title },
-                                    compact = true,
+                                Box(
                                     modifier = Modifier
                                         .size(width = 64.dp, height = 48.dp)
                                         .clip(RoundedCornerShape(14.dp)),
-                                )
+                                ) {
+                                    ExpressiveCategoryPoster(
+                                        category = torrent.category,
+                                        seedKey = torrent.id.ifBlank { torrent.title },
+                                        compact = true,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    if (torrent.posterUrl.isNotBlank() && !LocalDataSaver.current) {
+                                        val context = LocalContext.current
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(context)
+                                                .data(torrent.posterUrl)
+                                                .crossfade(true)
+                                                .build(),
+                                            imageLoader = TbdImages.loader(context),
+                                            contentDescription = torrent.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                }
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -613,7 +635,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                                         ExpressiveLoader(size = 16.dp, color = scheme.onPrimaryContainer, contained = false)
                                     } else {
                                         Icon(
-                                            imageVector = Icons.Rounded.Download,
+                                            imageVector = Icons.Outlined.Download,
                                             contentDescription = "Download",
                                             tint = scheme.onPrimaryContainer,
                                             modifier = Modifier.size(17.dp),

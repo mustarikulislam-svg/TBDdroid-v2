@@ -37,14 +37,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.InstallMobile
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.InstallMobile
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -120,7 +120,7 @@ fun TbdFlowMark(
             drawPath(path, containerColor)
         }
         Icon(
-            imageVector = Icons.Rounded.Explore,
+            imageVector = Icons.Outlined.Explore,
             contentDescription = null,
             tint = contentColor,
             modifier = Modifier.size(size * 0.52f),
@@ -152,7 +152,7 @@ fun UpdateNotice(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.SystemUpdate,
+                    imageVector = Icons.Outlined.SystemUpdate,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(28.dp),
@@ -225,7 +225,7 @@ fun UpdateNotice(
                 },
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Download,
+                    imageVector = Icons.Outlined.Download,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -333,7 +333,7 @@ fun FullScreenUpdateInstaller(
                         .background(scheme.surfaceContainerHigh),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = Icons.Outlined.Close,
                         contentDescription = "Close",
                         tint = scheme.onSurface,
                     )
@@ -380,7 +380,7 @@ fun FullScreenUpdateInstaller(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.ErrorOutline,
+                                        imageVector = Icons.Outlined.ErrorOutline,
                                         contentDescription = null,
                                         tint = scheme.onErrorContainer,
                                         modifier = Modifier.size(42.dp),
@@ -396,7 +396,7 @@ fun FullScreenUpdateInstaller(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Security,
+                                        imageVector = Icons.Outlined.Security,
                                         contentDescription = null,
                                         tint = scheme.onTertiaryContainer,
                                         modifier = Modifier.size(40.dp),
@@ -549,7 +549,7 @@ fun FullScreenUpdateInstaller(
                                     .fillMaxWidth()
                                     .height(54.dp),
                             ) {
-                                Icon(Icons.Rounded.InstallMobile, contentDescription = null)
+                                Icon(Icons.Outlined.InstallMobile, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
                                 Text("Install APK", style = MaterialTheme.typography.titleSmall)
                             }
@@ -565,7 +565,7 @@ fun FullScreenUpdateInstaller(
                                     .fillMaxWidth()
                                     .height(54.dp),
                             ) {
-                                Icon(Icons.Rounded.Security, contentDescription = null)
+                                Icon(Icons.Outlined.Security, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
                                 Text("Open Install Permission", style = MaterialTheme.typography.titleSmall)
                             }
@@ -637,7 +637,7 @@ private fun InstallerStepRow(label: String, done: Boolean, active: Boolean) {
         ) {
             when {
                 done -> Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = Icons.Outlined.Check,
                     contentDescription = null,
                     tint = scheme.onPrimary,
                     modifier = Modifier.size(14.dp),

@@ -19,17 +19,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Radar
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Stars
-import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Stars
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,11 +67,17 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
     }
 
     val profile = state.profile
+    val allProfileRows = remember(profile) {
+        profile?.let { it.rows + it.extra }.orEmpty()
+    }
     val hnrCount = state.hnr?.items?.size ?: 0
     val savedCount = state.localDownloads.size
-    val uploadedStat = profile?.rows?.firstOrNull { it.first.contains("uploaded", ignoreCase = true) }?.second ?: "—"
-    val downloadedStat = profile?.rows?.firstOrNull { it.first.contains("downloaded", ignoreCase = true) }?.second ?: "—"
-    val ratioStat = profile?.rows?.firstOrNull { it.first.contains("ratio", ignoreCase = true) }?.second ?: "—"
+    val uploadedStat = allProfileRows.firstOrNull { it.first.contains("uploaded", ignoreCase = true) }?.second ?: "—"
+    val downloadedStat = allProfileRows.firstOrNull { it.first.contains("downloaded", ignoreCase = true) }?.second ?: "—"
+    val ratioStat = allProfileRows.firstOrNull { it.first.contains("ratio", ignoreCase = true) }?.second ?: "—"
+    val bonusStat = state.seedbonusInfo?.balance?.takeIf { it.isNotBlank() && it != ratioStat }
+        ?: allProfileRows.firstOrNull { it.first.contains("seedbonus", ignoreCase = true) }?.second
+        ?: allProfileRows.firstOrNull { it.first.contains("bonus", ignoreCase = true) }?.second
 
     LazyColumn(
         modifier = Modifier
@@ -162,7 +169,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                             )
                         }
                         Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
+                            imageVector = Icons.Outlined.ChevronRight,
                             contentDescription = null,
                             tint = scheme.onPrimaryContainer,
                         )
@@ -203,7 +210,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
         item("economy") {
             VaultSectionCard(title = "Swarm & Economy") {
                 VaultRow(
-                    icon = Icons.Rounded.Radar,
+                    icon = Icons.Outlined.Radar,
                     iconBg = scheme.secondaryContainer,
                     iconTint = scheme.onSecondaryContainer,
                     title = "Active Swarm",
@@ -212,7 +219,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                 )
                 VaultDivider()
                 VaultRow(
-                    icon = Icons.Rounded.Shield,
+                    icon = Icons.Outlined.Shield,
                     iconBg = if (hnrCount > 0) sem.warningContainer else sem.successContainer,
                     iconTint = if (hnrCount > 0) sem.onWarningContainer else sem.onSuccessContainer,
                     title = "H&R Shield",
@@ -221,11 +228,11 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                 )
                 VaultDivider()
                 VaultRow(
-                    icon = Icons.Rounded.Stars,
+                    icon = Icons.Outlined.Stars,
                     iconBg = scheme.tertiaryContainer,
                     iconTint = scheme.onTertiaryContainer,
                     title = "Seedbonus Shop",
-                    subtitle = state.seedbonusInfo?.balance?.takeIf { it.isNotBlank() }?.let { "Balance: $it SB" }
+                    subtitle = bonusStat?.let { "Balance: $it SB" }
                         ?: "Exchange points, history & rates",
                     onClick = { vm.openSeedbonus() },
                 )
@@ -236,7 +243,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
         item("library") {
             VaultSectionCard(title = "Library") {
                 VaultRow(
-                    icon = Icons.Rounded.Bookmark,
+                    icon = Icons.Outlined.Bookmark,
                     iconBg = scheme.primaryContainer,
                     iconTint = scheme.onPrimaryContainer,
                     title = "Bookmarks",
@@ -245,7 +252,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                 )
                 VaultDivider()
                 VaultRow(
-                    icon = Icons.Rounded.DownloadDone,
+                    icon = Icons.Outlined.DownloadDone,
                     iconBg = scheme.secondaryContainer,
                     iconTint = scheme.onSecondaryContainer,
                     title = "Saved .torrent Queue",
@@ -254,7 +261,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                 )
                 VaultDivider()
                 VaultRow(
-                    icon = Icons.Rounded.History,
+                    icon = Icons.Outlined.History,
                     iconBg = scheme.surfaceContainerHigh,
                     iconTint = scheme.onSurface,
                     title = "Download History",
@@ -268,7 +275,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
         item("guide") {
             VaultSectionCard(title = "Tracker Guide") {
                 VaultRow(
-                    icon = Icons.Rounded.Gavel,
+                    icon = Icons.Outlined.Gavel,
                     iconBg = scheme.surfaceContainerHigh,
                     iconTint = scheme.onSurface,
                     title = "Rules",
@@ -277,7 +284,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                 )
                 VaultDivider()
                 VaultRow(
-                    icon = Icons.Rounded.WorkspacePremium,
+                    icon = Icons.Outlined.WorkspacePremium,
                     iconBg = scheme.surfaceContainerHigh,
                     iconTint = scheme.onSurface,
                     title = "User Classes",
@@ -286,7 +293,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                 )
                 VaultDivider()
                 VaultRow(
-                    icon = Icons.Rounded.Groups,
+                    icon = Icons.Outlined.Groups,
                     iconBg = scheme.surfaceContainerHigh,
                     iconTint = scheme.onSurface,
                     title = "Teams",
@@ -295,7 +302,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                 )
                 VaultDivider()
                 VaultRow(
-                    icon = Icons.Rounded.HelpOutline,
+                    icon = Icons.Outlined.HelpOutline,
                     iconBg = scheme.surfaceContainerHigh,
                     iconTint = scheme.onSurface,
                     title = "FAQ",
@@ -391,7 +398,7 @@ private fun VaultRow(
             )
         }
         Icon(
-            imageVector = Icons.Rounded.ChevronRight,
+            imageVector = Icons.Outlined.ChevronRight,
             contentDescription = null,
             tint = scheme.onSurfaceVariant,
         )

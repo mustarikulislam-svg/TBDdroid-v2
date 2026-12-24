@@ -32,23 +32,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Book
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NorthEast
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.NorthEast
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -71,15 +72,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.torrentbd.app.Exclusive
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.Tbd
+import com.torrentbd.app.TbdImages
 import com.torrentbd.app.Torrent
 import com.torrentbd.app.UiState
 import kotlinx.coroutines.delay
@@ -102,11 +106,12 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
     val dataSaver = LocalDataSaver.current
     var gridMode by remember { mutableStateOf(true) }
 
+    // Initial loads are staggered in MainViewModel.enterApp() to prevent HTTP 503 storms.
+    // Only fetch here if the user opened Discover cold with nothing queued yet.
     LaunchedEffect(Unit) {
+        delay(600)
         if (!state.exclusivesLoaded && !state.exclusivesLoading) vm.loadExclusives()
         if (!state.homeLoaded && !state.homeLoading) vm.loadHomeTorrents(reset = true)
-        if (state.profile == null && !state.profileLoading) vm.loadProfile()
-        if (state.hnr == null && !state.hnrLoading) vm.loadHnr()
     }
 
     val exclusives = state.exclusives
@@ -125,17 +130,20 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
         }
     }
 
-    // Pull live profile values for Account Pulse Strip
-    val ratioValue = remember(state.profile) {
-        findProfileRow(state.profile?.rows, "ratio") ?: "—"
+    // Pull live profile values for Account Pulse Strip (checks both rows and extra)
+    val allProfileRows = remember(state.profile) {
+        state.profile?.let { it.rows + it.extra }.orEmpty()
     }
-    val uploadedValue = remember(state.profile) {
-        findProfileRow(state.profile?.rows, "uploaded") ?: "Live account"
+    val ratioValue = remember(allProfileRows) {
+        findProfileRow(allProfileRows, "ratio") ?: "—"
     }
-    val bonusValue = remember(state.seedbonusInfo, state.profile) {
-        state.seedbonusInfo?.balance?.takeIf { it.isNotBlank() }
-            ?: findProfileRow(state.profile?.rows, "bonus")
-            ?: findProfileRow(state.profile?.rows, "seedbonus")
+    val uploadedValue = remember(allProfileRows) {
+        findProfileRow(allProfileRows, "uploaded") ?: "Live account"
+    }
+    val bonusValue = remember(state.seedbonusInfo, allProfileRows) {
+        state.seedbonusInfo?.balance?.takeIf { it.isNotBlank() && it != ratioValue }
+            ?: findProfileRow(allProfileRows, "seedbonus")
+            ?: findProfileRow(allProfileRows, "bonus")
             ?: "—"
     }
     val seeding = state.activityInfo?.seeding ?: state.profile?.activity?.seeding ?: 0
@@ -207,12 +215,12 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                             },
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.History,
+                                imageVector = Icons.Outlined.History,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -229,6 +237,24 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                             .clip(CircleShape)
                             .background(scheme.surfaceContainerHigh)
                             .clickable {
+                                view.tickHaptic()
+                                vm.openBookmarks()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.BookmarkBorder,
+                            contentDescription = "Bookmarks",
+                            tint = scheme.onSurface,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh)
+                            .clickable {
                                 view.detentHaptic()
                                 vm.loadExclusives(force = true)
                                 vm.loadHomeTorrents(reset = true, keepContent = true)
@@ -237,7 +263,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
+                            imageVector = Icons.Outlined.Refresh,
                             contentDescription = "Refresh",
                             tint = scheme.onSurface,
                             modifier = Modifier.size(18.dp),
@@ -440,7 +466,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.GridView,
+                                imageVector = Icons.Outlined.GridView,
                                 contentDescription = "Grid view",
                                 tint = if (gridMode) scheme.primary else scheme.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp),
@@ -458,7 +484,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.ViewAgenda,
+                                imageVector = Icons.Outlined.ViewAgenda,
                                 contentDescription = "List view",
                                 tint = if (!gridMode) scheme.primary else scheme.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp),
@@ -524,19 +550,19 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                 ) {
                     ExpressiveFilterToggle(
                         label = "Freeleech",
-                        icon = Icons.Rounded.AutoAwesome,
+                        icon = Icons.Outlined.AutoAwesome,
                         active = state.homeFreeleech,
                         onClick = { vm.toggleHomeFreeleech() },
                     )
                     ExpressiveFilterToggle(
                         label = "Internal",
-                        icon = Icons.Rounded.VerifiedUser,
+                        icon = Icons.Outlined.VerifiedUser,
                         active = state.homeInternal,
                         onClick = { vm.toggleHomeInternal() },
                     )
                     ExpressiveFilterToggle(
                         label = "Active",
-                        icon = Icons.Rounded.TrendingUp,
+                        icon = Icons.Outlined.TrendingUp,
                         active = state.homeActive,
                         onClick = { vm.toggleHomeActive() },
                     )
@@ -669,8 +695,13 @@ private fun ExclusiveHeroCard(
             .clickable(onClick = onOpen),
     ) {
         if (!dataSaver && item.posterUrl.isNotBlank()) {
+            val context = LocalContext.current
             AsyncImage(
-                model = item.posterUrl,
+                model = ImageRequest.Builder(context)
+                    .data(item.posterUrl)
+                    .crossfade(true)
+                    .build(),
+                imageLoader = TbdImages.loader(context),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -705,7 +736,7 @@ private fun ExclusiveHeroCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.ChevronLeft,
+                    imageVector = Icons.Outlined.ChevronLeft,
                     contentDescription = "Previous",
                     tint = Color.White,
                     modifier = Modifier.size(22.dp),
@@ -720,7 +751,7 @@ private fun ExclusiveHeroCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
+                    imageVector = Icons.Outlined.ChevronRight,
                     contentDescription = "Next",
                     tint = Color.White,
                     modifier = Modifier.size(22.dp),
@@ -774,7 +805,7 @@ private fun ExclusiveHeroCard(
                         color = Color.White,
                     )
                     Icon(
-                        imageVector = Icons.Rounded.NorthEast,
+                        imageVector = Icons.Outlined.NorthEast,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(16.dp),
@@ -905,15 +936,32 @@ private fun DiscoverTorrentCard(
             },
     ) {
         Column {
-            // Expressive 16:9 Category Artwork Header Band (matches ExpressivePoster in Preview)
-            ExpressiveCategoryPoster(
-                category = torrent.category,
-                seedKey = torrent.id.ifBlank { torrent.title },
+            // Real release artwork with expressive category placeholder fallback
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 20.dp, bottomEnd = 20.dp)),
-            )
+            ) {
+                ExpressiveCategoryPoster(
+                    category = torrent.category,
+                    seedKey = torrent.id.ifBlank { torrent.title },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (torrent.posterUrl.isNotBlank() && !LocalDataSaver.current) {
+                    val context = LocalContext.current
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(torrent.posterUrl)
+                            .crossfade(true)
+                            .build(),
+                        imageLoader = TbdImages.loader(context),
+                        contentDescription = torrent.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -984,7 +1032,7 @@ private fun DiscoverTorrentCard(
                             ExpressiveLoader(size = 18.dp, color = scheme.onPrimary, contained = false)
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.Download,
+                                imageVector = Icons.Outlined.Download,
                                 contentDescription = "Download",
                                 tint = scheme.onPrimary,
                                 modifier = Modifier.size(18.dp),
@@ -1017,14 +1065,31 @@ private fun DiscoverTorrentListRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExpressiveCategoryPoster(
-            category = torrent.category,
-            seedKey = torrent.id.ifBlank { torrent.title },
-            compact = true,
+        Box(
             modifier = Modifier
                 .size(width = 72.dp, height = 56.dp)
                 .clip(RoundedCornerShape(16.dp)),
-        )
+        ) {
+            ExpressiveCategoryPoster(
+                category = torrent.category,
+                seedKey = torrent.id.ifBlank { torrent.title },
+                compact = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (torrent.posterUrl.isNotBlank() && !LocalDataSaver.current) {
+                val context = LocalContext.current
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(torrent.posterUrl)
+                        .crossfade(true)
+                        .build(),
+                    imageLoader = TbdImages.loader(context),
+                    contentDescription = torrent.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1072,7 +1137,7 @@ private fun DiscoverTorrentListRow(
                 ExpressiveLoader(size = 18.dp, color = scheme.onPrimaryContainer, contained = false)
             } else {
                 Icon(
-                    imageVector = Icons.Rounded.Download,
+                    imageVector = Icons.Outlined.Download,
                     contentDescription = "Download",
                     tint = scheme.onPrimaryContainer,
                     modifier = Modifier.size(18.dp),
@@ -1093,13 +1158,13 @@ fun ExpressiveCategoryPoster(
     val scheme = MaterialTheme.colorScheme
     val catLower = category.lowercase()
     val icon = when {
-        catLower.contains("tv") || catLower.contains("series") || catLower.contains("episode") -> Icons.Rounded.Tv
-        catLower.contains("game") || catLower.contains("pc") || catLower.contains("console") -> Icons.Rounded.SportsEsports
-        catLower.contains("music") || catLower.contains("audio") || catLower.contains("flac") -> Icons.Rounded.MusicNote
-        catLower.contains("anime") -> Icons.Rounded.AutoAwesome
-        catLower.contains("book") || catLower.contains("ebook") || catLower.contains("comic") -> Icons.Rounded.Book
-        catLower.contains("tutor") || catLower.contains("course") || catLower.contains("doc") -> Icons.Rounded.School
-        else -> Icons.Rounded.Movie
+        catLower.contains("tv") || catLower.contains("series") || catLower.contains("episode") -> Icons.Outlined.Tv
+        catLower.contains("game") || catLower.contains("pc") || catLower.contains("console") -> Icons.Outlined.SportsEsports
+        catLower.contains("music") || catLower.contains("audio") || catLower.contains("flac") -> Icons.Outlined.MusicNote
+        catLower.contains("anime") -> Icons.Outlined.AutoAwesome
+        catLower.contains("book") || catLower.contains("ebook") || catLower.contains("comic") -> Icons.Outlined.Book
+        catLower.contains("tutor") || catLower.contains("course") || catLower.contains("doc") -> Icons.Outlined.School
+        else -> Icons.Outlined.Movie
     }
     val hueIndex = kotlin.math.abs(seedKey.hashCode()) % 3
     val container = when (hueIndex) {

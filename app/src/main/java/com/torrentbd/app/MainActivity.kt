@@ -69,13 +69,19 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -164,14 +170,6 @@ import com.torrentbd.app.ui.TeamsScreen
 import com.torrentbd.app.ui.TorrentDetailScreen
 import com.torrentbd.app.ui.FullScreenUpdateInstaller
 import com.torrentbd.app.ui.TbdFlowMark
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shield
 import com.torrentbd.app.ui.CommunityScreen
 import com.torrentbd.app.ui.DiscoverScreen
 import com.torrentbd.app.ui.VaultScreen
@@ -286,11 +284,11 @@ private data class Tab(
 )
 
 private val TABS = listOf(
-    Tab(R.string.nav_exclusives, Icons.Rounded.LocalFireDepartment),
-    Tab(R.string.nav_search, Icons.Rounded.Search),
-    Tab(R.string.nav_forums, Icons.Rounded.ChatBubbleOutline),
-    Tab(R.string.nav_torrents, Icons.Rounded.Shield),
-    Tab(R.string.nav_settings, Icons.Rounded.Settings),
+    Tab(R.string.nav_exclusives, Icons.Outlined.LocalFireDepartment),
+    Tab(R.string.nav_search, Icons.Outlined.Search),
+    Tab(R.string.nav_forums, Icons.Outlined.ChatBubbleOutline),
+    Tab(R.string.nav_torrents, Icons.Outlined.Shield),
+    Tab(R.string.nav_settings, Icons.Outlined.Settings),
 )
 
 /**
@@ -739,16 +737,14 @@ private fun SignedInApp(
                         )
                     }
                     goBackNow?.invoke()
-                    backProgress.snapTo(0f)
                 } catch (cancelled: CancellationException) {
                     // Released early (or interrupted by a new gesture): the screen must still
                     // spring back, so finish the animation outside the cancelled context.
                     withContext(NonCancellable) {
                         backProgress.animateTo(0f, stopSpring)
                     }
-                    throw cancelled
-                } finally {
                     gestureKey = null
+                    throw cancelled
                 }
             }
         } else {
@@ -1241,7 +1237,7 @@ private fun TbdTopBar(
                             .background(scheme.surfaceContainerHigh),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "Back",
                             tint = scheme.onSurface,
                             modifier = Modifier.size(20.dp),
@@ -1272,7 +1268,7 @@ private fun TbdTopBar(
                         modifier = Modifier.size(38.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Notifications,
+                            imageVector = Icons.Outlined.Notifications,
                             contentDescription = "Notifications",
                             tint = scheme.onSurface,
                             modifier = Modifier.size(21.dp),
@@ -1311,7 +1307,7 @@ private fun TbdTopBar(
                     modifier = Modifier.size(38.dp),
                 ) {
                     Icon(
-                        imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        imageVector = if (isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
                         contentDescription = "Toggle theme",
                         tint = scheme.onSurface,
                         modifier = Modifier.size(21.dp),

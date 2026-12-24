@@ -438,6 +438,7 @@ data class Torrent(
     val uploader: String,
     val added: String,
     val freeleech: Boolean,
+    val posterUrl: String = "",
 )
 
 data class SearchPage(
@@ -1022,6 +1023,7 @@ object TbdParser {
             uploader = uploader,
             added = added,
             freeleech = freeleech,
+            posterUrl = extractPosterUrl(row),
         )
     }
 
@@ -1134,6 +1136,7 @@ object TbdParser {
             uploader = uploader,
             added = added,
             freeleech = freeleech,
+            posterUrl = extractPosterUrl(row),
         )
     }
 
@@ -2211,9 +2214,13 @@ object TbdParser {
             ?: scope.selectFirst(".tbdrank")
             ?: root.selectFirst("#middle-block .tbdrank")
             ?: root.selectFirst(".tbdrank")
-        val username = clean(nameNode?.text().orEmpty()).ifEmpty {
+        val username = nameNode?.let { node ->
+            val copy = node.clone()
+            copy.select("i, .material-icons, span.material-icons").remove()
+            clean(copy.text())
+        }.orEmpty().ifEmpty {
             val title = scope.selectFirst(".card-title")?.clone()
-            title?.select("i")?.remove()
+            title?.select("i, .material-icons, span.material-icons")?.remove()
             clean(title?.text().orEmpty())
         }
 
@@ -2527,6 +2534,7 @@ object TbdParser {
                     freeleech = row.select("img").any {
                         it.attr("title").contains("Free", true) || it.attr("alt").contains("FL", true)
                     },
+                    posterUrl = extractPosterUrl(row),
                 )
             }
             if (parsed.id.isNotEmpty()) torrents.putIfAbsent(parsed.id, parsed)
@@ -2552,6 +2560,7 @@ object TbdParser {
                         uploader = clean(box.selectFirst("a[href*='account-details.php']")?.text()),
                         added = "",
                         freeleech = box.select("img").any { it.attr("title").contains("Free", true) },
+                        posterUrl = extractPosterUrl(box),
                     ),
                 )
             }
@@ -2757,7 +2766,7 @@ object TbdParser {
         }
 
         return wanted.mapNotNull { (label, aliases) ->
-            val value = extract(aliases)
+            val value = extract(aliases).replace(Regex("^[:\\s]+"), "").trim()
             if (value.isBlank()) null else label to value
         }
     }
@@ -2788,10 +2797,11 @@ object TbdParser {
 
     fun parseNotifications(html: String): List<NotificationItem> {
         val doc = Jsoup.parse(html)
-        val root = doc.selectFirst(
+        val cleaned = stripChrome(doc)
+        val root = cleaned.selectFirst(
             "#notifications, .notifications, .notification-list, .notification-centre, " +
                 ".notification-center, .my-notifications",
-        ) ?: doc.body()
+        ) ?: cleaned
 
         fun isContentHref(href: String): Boolean {
             val lower = href.lowercase()
@@ -2804,13 +2814,12 @@ object TbdParser {
                 (lower.contains("requests.php") && lower.contains("id="))
         }
 
-        val anchors = root.select("a[href]").toList().filter { isContentHref(it.attr("href")) }
-            .ifEmpty {
-                doc.select(
-                    "a[href*='viewtopic'], a[href*='torrents-details'], a[href*='support.php'], " +
-                        "a[href*='messages.php'], a[href*='mailbox'], a[href*='inbox'], a[href*='pm.php']",
-                ).toList()
-            }
+        val anchors = root.select("a[href]").toList().filter { a ->
+            val href = a.attr("href")
+            val text = clean(a.text()).lowercase()
+            isContentHref(href) && text.length > 2 &&
+                text !in setOf("home", "torrents", "forums", "mailbox", "inbox", "notifications", "settings", "logout", "profile", "bookmarks", "support")
+        }
         val seenContainers = LinkedHashSet<Element>()
         val result = mutableListOf<NotificationItem>()
 
@@ -3058,30 +3067,32 @@ object TbdParser {
 
     fun parseRequestDetail(html: String, id: String): RequestDetail {
         val doc = Jsoup.parse(html)
+        val main = stripChrome(doc)
         val title = clean(
-            doc.selectFirst(".request-title, .content-title h6, .forum-page-title h6, h1, h2, .card-title")?.text(),
+            main.selectFirst(".request-title, .content-title h6, .forum-page-title h6, h1, h2, .card-title")?.text(),
         ).ifEmpty { clean(doc.title().substringBefore(" - ")) }
 
         val rows = LinkedHashMap<String, String>()
-        doc.select("table tr").toList().forEach { row ->
+        main.select("table tr").toList().forEach { row ->
+            if (row.closest("table.profile-info-table") != null) return@forEach
             val cells = row.children().toList().filter { it.tagName() == "td" || it.tagName() == "th" }
             if (cells.size < 2) return@forEach
             val label = clean(cells[0].text()).trimEnd(':').trim()
             val copy = cells[1].clone()
-            copy.select("script, style").remove()
+            copy.select("script, style, i.material-icons, span.material-icons, .material-icons").remove()
             val value = clean(copy.text())
             if (label.isNotEmpty() && value.isNotEmpty() && label.length <= 48) {
                 rows.putIfAbsent(label, value)
             }
         }
 
-        val descNode = doc.selectFirst(
+        val descNode = main.selectFirst(
             "#description, .request-description, .request-desc, .description, .post-body, " +
                 ".card-panel .content, .panel-body",
-        ) ?: doc.selectFirst(".card-panel, .card")
+        ) ?: main.selectFirst(".card-panel, .card")
         val description = descNode?.let { node ->
             val copy = node.clone()
-            copy.select("script, style, table, nav, header, footer, .content-title, .request-title, h1, h2").remove()
+            copy.select("script, style, table, nav, header, footer, aside, #left-block, .content-title, .request-title, h1, h2, i.material-icons, span.material-icons, .material-icons").remove()
             htmlBlockText(copy)
         }.orEmpty().take(6000).trim()
 
@@ -3197,19 +3208,19 @@ object TbdParser {
 
     fun parseSeedbonus(html: String): SeedbonusPage {
         val doc = Jsoup.parse(html)
-        val bodyText = doc.body().clone().also {
-            it.select("script, style, nav, header, footer").remove()
-        }.text()
+        val main = stripChrome(doc)
+        main.select("table.profile-info-table, .profile-tib-container").remove()
+        val bodyText = main.text()
 
         fun findLabel(label: String): String {
-            val leaf = doc.allElements.firstOrNull { el ->
+            val leaf = main.allElements.firstOrNull { el ->
                 el.children().isEmpty() && clean(el.text()).trimEnd(':')
                     .equals(label, ignoreCase = true)
             } ?: return ""
             val parent = leaf.parent()
             val direct = listOfNotNull(leaf.nextElementSibling(), parent?.nextElementSibling())
                 .map { clean(it.text()) }
-                .firstOrNull { it.isNotEmpty() && !it.equals(label, true) }
+                .firstOrNull { it.isNotEmpty() && !it.equals(label, true) && !it.contains("ratio", true) }
             if (direct != null) return direct.take(40)
             val own = clean(parent?.text().orEmpty())
                 .replaceFirst(Regex(Regex.escape(label), RegexOption.IGNORE_CASE), "")
@@ -3218,27 +3229,31 @@ object TbdParser {
         }
 
         val balance = sequenceOf(
-            doc.selectFirst(".sb-balance, .seedbonus-balance, .bonus-balance, .balance, #balance")
+            main.selectFirst(".sb-balance, .seedbonus-balance, .bonus-balance, #balance")
                 ?.text()?.trim().orEmpty(),
+            findLabel("Current Seedbonus"),
+            findLabel("Seedbonus"),
             findLabel("Current Balance"),
             findLabel("Your Balance"),
             findLabel("Balance"),
-            Regex("(?i)(?:current|your|available)\\s+balance\\s*[:\\-]?\\s*([\\d,]+(?:\\.\\d+)?)")
+            Regex("(?i)(?:current|your|available)\\s+(?:seedbonus|seed bonus|balance)\\s*[:\\-]?\\s*([\\d,]+(?:\\.\\d+)?)")
                 .find(bodyText)?.groupValues?.get(1).orEmpty(),
-            Regex("(?i)([\\d,]+(?:\\.\\d+)?)\\s*(?:seedbonus|seed bonus|SB|points)\\b")
+            Regex("(?i)([\\d,]+(?:\\.\\d+)?)\\s*(?:seedbonus|seed bonus|SB)\\b")
                 .find(bodyText.substringBefore("How it works", bodyText))?.groupValues?.get(1).orEmpty(),
         ).map { clean(it).removePrefix(":").trim() }
-            .firstOrNull { it.isNotEmpty() && Regex("\\d").containsMatchIn(it) }.orEmpty()
+            .firstOrNull {
+                it.isNotEmpty() && Regex("\\d").containsMatchIn(it) &&
+                    !it.contains("ratio", true) && !it.equals("inf", true)
+            }.orEmpty()
 
         val howItems = mutableListOf<String>()
-        val howHeading = doc.select("h1, h2, h3, h4, h5, h6, .card-title, .content-title, strong, b")
+        val howHeading = main.select("h1, h2, h3, h4, h5, h6, .card-title, .content-title, strong, b")
             .toList()
             .firstOrNull { clean(it.text()).contains("How it works", ignoreCase = true) }
         if (howHeading != null) {
             val listItems = howHeading.parent()?.select("li, p")?.map { clean(it.text()) }
                 ?.filter { it.isNotEmpty() && it.length > 4 }.orEmpty()
             if (listItems.isNotEmpty()) howItems += listItems
-            var sibling = howHeading.closest(".card, .card-panel")?.let { null } ?: howHeading.nextElementSibling()
             val container = howHeading.closest(".card, .card-panel, section") ?: howHeading.parent()
             if (container != null && howItems.isEmpty()) {
                 container.select("li, p, .how-it-works-row, .row").toList().forEach {
@@ -3362,8 +3377,9 @@ object TbdParser {
 
     fun parseHnr(html: String): HnrPage {
         val doc = Jsoup.parse(html)
+        val main = stripChrome(doc)
         val introParts = mutableListOf<String>()
-        doc.select("h1, h2, h3, h4, h5, h6, .card-title, .content-title, strong").toList()
+        main.select("h1, h2, h3, h4, h5, h6, .card-title, .content-title, strong").toList()
             .filter { clean(it.text()).contains("Seed To Go", ignoreCase = true) }
             .forEach { heading ->
                 val box = heading.closest(".card, .card-panel, section") ?: heading.parent()
@@ -3373,9 +3389,11 @@ object TbdParser {
                 }
             }
         if (introParts.isEmpty()) {
-            val idx = doc.text().indexOf("Seed To Go", ignoreCase = true)
+            val mainText = main.text()
+            val idx = mainText.indexOf("Seed To Go", ignoreCase = true)
             if (idx >= 0) {
-                val slice = doc.text().substring(idx).take(700)
+                val slice = mainText.substring(idx).take(500)
+                    .replace(Regex("\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b"), "")
                 introParts += clean(slice)
             }
         }
@@ -3486,13 +3504,13 @@ object TbdParser {
         doc.select("table.kuddus-faq-table tr").toList().forEach { row ->
             val link = row.selectFirst("a[href]")
             val cells = row.children().toList().filter { it.tagName() == "td" || it.tagName() == "th" }
-            val titleText = clean(link?.text()).ifEmpty {
-                clean(cells.firstOrNull()?.text()).ifEmpty { clean(row.text()).take(100) }
+            val titleText = cleanNoIcons(link).ifEmpty {
+                cleanNoIcons(cells.firstOrNull()).ifEmpty { cleanNoIcons(row).take(100) }
             }
             val body = if (cells.size >= 2) {
-                cells.drop(1).joinToString("\n") { clean(it.text()) }.trim()
+                cells.drop(1).joinToString("\n") { cleanNoIcons(it) }.trim()
             } else {
-                clean(row.text()).removePrefix(titleText).trim()
+                cleanNoIcons(row).removePrefix(titleText).trim()
             }
             val href = link?.attr("href").orEmpty()
             val url = if (href.isNotBlank() && !href.startsWith("#") &&
@@ -3508,7 +3526,7 @@ object TbdParser {
                     "summary, .accordion-header, .accordion-button, .faq-question, .rule-title, " +
                         ".card-header, .card-title, .panel-heading, h1, h2, h3, h4, h5, h6",
                 ) ?: return@forEach
-                val titleText = clean(heading.text())
+                val titleText = cleanNoIcons(heading)
                 if (titleText.isEmpty() || titleText.equals(title, true) ||
                     titleText.length > 220
                 ) return@forEach
@@ -3519,13 +3537,13 @@ object TbdParser {
                 var body = bodyNode?.let { node ->
                     if (node === heading) "" else {
                         val copy = node.clone()
-                        copy.select("script, style, form, button, .btn").remove()
+                        copy.select("script, style, form, button, .btn, i.material-icons, span.material-icons, .material-icons").remove()
                         htmlBlockText(copy)
                     }
                 }.orEmpty()
                 if (body.isBlank()) {
                     val copy = item.clone()
-                    copy.select("script, style, form, button, .btn, summary, .accordion-header, .card-header, .card-title").remove()
+                    copy.select("script, style, form, button, .btn, summary, .accordion-header, .card-header, .card-title, i.material-icons, span.material-icons, .material-icons").remove()
                     body = htmlBlockText(copy)
                 }
                 if (body.length > 3 && body != titleText) {
@@ -3544,7 +3562,7 @@ object TbdParser {
                 ?: doc.body()
             val headings = container.select("h1, h2, h3, h4, h5, h6").toList()
             headings.forEachIndexed { index, heading ->
-                val headingText = clean(heading.text())
+                val headingText = cleanNoIcons(heading)
                 if (headingText.isEmpty() || headingText.equals(title, true)) return@forEachIndexed
                 val body = StringBuilder()
                 var sibling = heading.nextElementSibling()
@@ -3583,7 +3601,7 @@ object TbdParser {
         }
         articleLinks.forEach { anchor ->
             val href = anchor.attr("href")
-            val titleText = clean(anchor.text())
+            val titleText = cleanNoIcons(anchor)
             if (titleText.isEmpty()) return@forEach
             val url = if (href.startsWith("#")) "" else Tbd.absoluteUrl(href)
             val existingBody = sections.firstOrNull {
@@ -3639,11 +3657,13 @@ object TbdParser {
 
     fun parseUserClasses(html: String): List<UserClassInfo> {
         val doc = Jsoup.parse(html)
+        val main = stripChrome(doc)
+        main.select("table.profile-info-table, .profile-tib-container").remove()
         val result = LinkedHashMap<String, UserClassInfo>()
-        doc.select("tr").toList().forEach { row ->
+        main.select("tr").toList().forEach { row ->
             val cells = row.children().toList().filter { it.tagName() == "td" || it.tagName() == "th" }
             if (cells.size < 2) return@forEach
-            val texts = cells.map { clean(it.text()) }
+            val texts = cells.map { cleanNoIcons(it) }
             if (texts.any { it.equals("Class", true) || it.equals("Rank", true) || it.equals("Name", true) }) {
                 return@forEach
             }
@@ -3660,12 +3680,12 @@ object TbdParser {
             result.putIfAbsent(name.lowercase(), UserClassInfo(name, requirements, perks))
         }
         if (result.isEmpty()) {
-            doc.select(".card, .card-panel, .user-class, .rank-item, .class-item").toList().forEach { card ->
+            main.select(".card, .card-panel, .user-class, .rank-item, .class-item").toList().forEach { card ->
                 val heading = card.selectFirst("h1, h2, h3, h4, h5, h6, .card-title, .title, strong")
                     ?: return@forEach
-                val name = clean(heading.text())
+                val name = cleanNoIcons(heading)
                 if (name.isEmpty() || name.length > 80) return@forEach
-                val full = clean(card.text()).removePrefix(name).trim()
+                val full = cleanNoIcons(card).removePrefix(name).trim()
                 if (full.length < 4) return@forEach
                 val requirements = Regex("(?i)requirements?\\s*[:\\-]\\s*(.+?)(?=\\bperks?\\b|$)")
                     .find(full)?.groupValues?.get(1)?.trim().orEmpty()
@@ -3685,16 +3705,18 @@ object TbdParser {
 
     fun parseTeams(html: String): List<TeamInfo> {
         val doc = Jsoup.parse(html)
+        val main = stripChrome(doc)
+        main.select("table.profile-info-table, .profile-tib-container").remove()
         val result = LinkedHashMap<String, TeamInfo>()
         var headers = emptyList<String>()
-        doc.select("table").toList().forEach { table ->
+        main.select("table").toList().forEach { table ->
             val h = tableHeaders(table)
             if (h.isNotEmpty()) headers = h
         }
-        doc.select("tr").toList().forEach { row ->
+        main.select("tr").toList().forEach { row ->
             val cells = row.children().toList().filter { it.tagName() == "td" || it.tagName() == "th" }
             if (cells.size < 2) return@forEach
-            val texts = cells.map { clean(it.text()) }
+            val texts = cells.map { cleanNoIcons(it) }
             if (texts.any { it.equals("Team", true) || it.equals("Name", true) }) return@forEach
             val table = row.closest("table")
             val th = tableHeaders(table).ifEmpty { headers }
@@ -3773,12 +3795,76 @@ object TbdParser {
     private fun digits(text: String?): Int =
         text?.filter { it.isDigit() }?.toIntOrNull() ?: 0
 
+    /** Extracts a real thumbnail/poster URL from a torrent row, ignoring category/badge icons. */
+    private fun extractPosterUrl(row: Element): String {
+        val candidates = row.select("img.pposter, img.t-thumb, img.torrent-thumb, img.poster, img")
+        for (img in candidates) {
+            val cls = img.className().lowercase()
+            if (cls.contains("cat-pic") || cls.contains("flag") || cls.contains("smiley") || cls.contains("emoji")) {
+                continue
+            }
+            val raw = sequenceOf(
+                img.attr("data-src-og"),
+                img.attr("data-src"),
+                img.attr("data-original"),
+                img.attr("src"),
+            ).map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+            if (raw.isEmpty()) continue
+            val lower = raw.lowercase()
+            if (lower.startsWith("data:") ||
+                lower.contains("transparent-sq") ||
+                lower.contains("spacer") ||
+                lower.contains("blank.") ||
+                lower.contains("free.gif") ||
+                lower.contains("cat_pic") ||
+                lower.contains("categories/") ||
+                lower.contains("/cat/") ||
+                lower.contains("icons/") ||
+                lower.contains("flags/") ||
+                lower.contains("smilies/") ||
+                lower.contains("smileys/") ||
+                lower.contains("badges/") ||
+                lower.contains("internal.") ||
+                lower.contains("vip.") ||
+                lower.contains("star.") ||
+                lower.contains("new.gif") ||
+                lower.contains("hot.gif") ||
+                lower.contains("sprite")
+            ) continue
+            val w = img.attr("width").filter { it.isDigit() }.toIntOrNull()
+            val h = img.attr("height").filter { it.isDigit() }.toIntOrNull()
+            if ((w != null && w in 1..28) || (h != null && h in 1..28)) continue
+            return Tbd.absoluteUrl(raw)
+        }
+        return ""
+    }
+
+    /** Returns a cloned main content container stripped of navigation chrome and icon ligatures. */
+    private fun stripChrome(doc: Document): Element {
+        val root = (doc.selectFirst("#middle-block") ?: doc.body()).clone()
+        root.select(
+            "script, style, nav, header, footer, aside, #left-block, .cnav, .navbar, .breadcrumb, " +
+                "i.material-icons, span.material-icons, .material-icons",
+        ).remove()
+        return root
+    }
+
+    private fun cleanNoIcons(el: Element?): String {
+        if (el == null) return ""
+        val copy = el.clone()
+        copy.select("i.material-icons, span.material-icons, .material-icons, script, style").remove()
+        return clean(copy.text())
+    }
+
     /** Strips the Material icon ligatures the site renders inside text cells. */
     private fun clean(text: String?): String = text.orEmpty()
         .replace(
             Regex(
-                "\\b(insert_drive_file|file_upload|file_download|done_all|visibility|" +
-                    "card_giftcard|more_horiz|arrow_drop_up|arrow_drop_down)\\b"
+                "\\b(insert_drive_file|file_upload|file_download|done_all|visibility|visibility_off|" +
+                    "card_giftcard|more_horiz|arrow_drop_up|arrow_drop_down|change_history|open_in_new|" +
+                    "mail|notifications|settings|account_circle|logout|menu|home|search|close|check|" +
+                    "expand_more|chevron_right|info_outline|warning|error|star|thumb_up|reply|delete|" +
+                    "edit|refresh|help|support|bookmark|favorite|shopping_cart|redeem|paid)\\b"
             ),
             " ",
         )

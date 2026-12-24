@@ -26,7 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -128,8 +128,8 @@ fun <T> ExpressiveConnectedGroup(
     val containerModifier = modifier
         .clip(TbdPillShape)
         .background(scheme.surfaceContainerHigh)
-        .padding(4.dp)
         .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+        .padding(4.dp)
 
     Row(
         modifier = containerModifier,
@@ -168,7 +168,7 @@ fun <T> ExpressiveConnectedGroup(
                         if (isSelected) view.tickHaptic() else view.toggleHaptic()
                         onSelect(option.value)
                     }
-                    .padding(horizontal = if (scrollable) 14.dp else 10.dp),
+                    .padding(horizontal = if (scrollable) 16.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -187,6 +187,7 @@ fun <T> ExpressiveConnectedGroup(
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                     color = fg,
                     maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -258,7 +259,7 @@ fun ExpressivePillSwitch(
         ) {
             if (checked) {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = Icons.Outlined.Check,
                     contentDescription = null,
                     tint = scheme.primary,
                     modifier = Modifier.size(14.dp),
