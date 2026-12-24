@@ -80,17 +80,17 @@ jobs:
         run: |
           set -euo pipefail
           if [ -f "app/build.gradle.kts" ]; then
-            VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
-          elif [ -f "package.json" ]; then
-            VERSION="$(node -p "require('./package.json').version")"
-          else
-            VERSION="1.0.1"
+            VERSION="$(grep -oE 'versionName\s*=\s*.*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"' app/build.gradle.kts | grep -oE '[0-9]+\.[0-9]+\.[0-9]+[^"]*' | head -n 1 || true)"
           fi
+          if [ -z "${VERSION:-}" ] && [ -f "package.json" ]; then
+            VERSION="$(node -p "require('./package.json').version")"
+          fi
+          VERSION="${VERSION:-1.0.2}"
           if [[ "${GITHUB_REF_NAME}" == v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           fi
           test -n "$VERSION"
-          VERSION_CODE="${GITHUB_RUN_NUMBER:-1}"
+          VERSION_CODE="${GITHUB_RUN_NUMBER:-21}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
@@ -103,20 +103,36 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION: ${{ steps.meta.outputs.version }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          APP_VERSION_NAME: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
-          chmod +x ./gradlew || true
+          ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using ANDROID_HOME=$ANDROID_SDK"
+          echo "ANDROID_HOME=$ANDROID_SDK" >> "$GITHUB_ENV"
+          yes | "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" >/dev/null || true
+          chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace \
             -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
-          RAW_APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
-          test -f "$RAW_APK"
+          RAW_APK="$(find app/build/outputs/apk/release -name '*.apk' ! -name '*unsigned*' | head -n 1)"
+          if [ -z "$RAW_APK" ] || [ ! -f "$RAW_APK" ]; then
+            echo "::error::Signed release APK was not generated."
+            ls -la app/build/outputs/apk/release || true
+            exit 1
+          fi
+          APKSIGNER="$(find "$ANDROID_SDK/build-tools" -name apksigner | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose "$RAW_APK" | head -n 12
+          fi
           mkdir -p release-artifacts
           SIGNED_APK="release-artifacts/TBD-Flow-${VERSION}.apk"
           cp "$RAW_APK" "$SIGNED_APK"
           sha256sum "$SIGNED_APK" > "${SIGNED_APK}.sha256"
+          echo "Created signed native Android APK: $SIGNED_APK"
 
       - name: Build web assets & wrap into signed Android APK via Capacitor 6
         if: hashFiles('app/build.gradle.kts') == ''
