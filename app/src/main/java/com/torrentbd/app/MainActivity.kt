@@ -568,7 +568,7 @@ private fun LockScreen(state: UiState, vm: MainViewModel) {
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Default.Lock,
+                        imageVector = Icons.Outlined.Lock,
                         contentDescription = stringResource(R.string.lock_icon_description),
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(48.dp),

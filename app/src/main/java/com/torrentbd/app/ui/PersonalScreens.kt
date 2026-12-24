@@ -818,6 +818,12 @@ fun RequestsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false)
         }
 
         if (state.requestCategories.isNotEmpty() || state.requestCategory.isNotBlank()) {
+            val filteredCats = remember(state.requestCategories) {
+                state.requestCategories.filter { (value, label) ->
+                    val l = label.trim().lowercase()
+                    value.isNotBlank() && l.isNotBlank() && l != "all" && l != "all categories"
+                }.distinctBy { it.first }
+            }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -828,12 +834,6 @@ fun RequestsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false)
                         onClick = { vm.setRequestCategory("") },
                         label = { Text("All categories") },
                     )
-                }
-                val filteredCats = remember(state.requestCategories) {
-                    state.requestCategories.filter { (value, label) ->
-                        val l = label.trim().lowercase()
-                        value.isNotBlank() && l.isNotBlank() && l != "all" && l != "all categories"
-                    }.distinctBy { it.first }
                 }
                 items(filteredCats) { (value, label) ->
                     FilterChip(

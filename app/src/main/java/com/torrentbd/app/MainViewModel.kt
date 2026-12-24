@@ -3368,8 +3368,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val message = failure.message ?: "Request failed"
         if (!looksAuthFailure(message)) {
             val isTransient = message in setOf("HTTP 429", "HTTP 502", "HTTP 503", "HTTP 504")
-            val hasVisibleContent = state.homeTorrents.isNotEmpty() || state.results.isNotEmpty() ||
-                state.exclusives.isNotEmpty() || state.profile != null || state.forums.isNotEmpty()
+            val hasVisibleContent = state.homeTorrents.isNotEmpty() ||
+                state.searchTorrents.isNotEmpty() || state.searchMedia.isNotEmpty() ||
+                state.searchTopics.isNotEmpty() || state.searchUsers.isNotEmpty() ||
+                state.searchFaqs.isNotEmpty() || state.exclusives.isNotEmpty() ||
+                state.profile != null || state.forums != null
             if (isTransient && hasVisibleContent) {
                 return
             }
