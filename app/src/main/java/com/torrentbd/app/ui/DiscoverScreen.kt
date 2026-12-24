@@ -1,0 +1,1041 @@
+package com.torrentbd.app.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.torrentbd.app.Exclusive
+import com.torrentbd.app.MainViewModel
+import com.torrentbd.app.Tbd
+import com.torrentbd.app.Torrent
+import com.torrentbd.app.UiState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Pixel-accurate Kotlin/Compose port of DiscoverView.tsx wired to 100% live TorrentBD data:
+ *  - Display header + Archive tonal pill + circular Refresh
+ *  - Full-bleed rounded-[32dp] Exclusives hero carousel with gradient scrim & pill-dot indicator
+ *  - 2x2 Account Pulse strip with organic decorative watermarks (Ratio, Seedbonus, Swarm, H&R)
+ *  - Connected Category button group, Sort pills, Toggle chips & zero-pill Torrent cards
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun DiscoverScreen(state: UiState, vm: MainViewModel) {
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val dataSaver = LocalDataSaver.current
+    var gridMode by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!state.exclusivesLoaded && !state.exclusivesLoading) vm.loadExclusives()
+        if (!state.homeLoaded && !state.homeLoading) vm.loadHomeTorrents(reset = true)
+        if (state.profile == null && !state.profileLoading) vm.loadProfile()
+        if (state.hnr == null && !state.hnrLoading) vm.loadHnr()
+    }
+
+    val exclusives = state.exclusives
+    val pagerState = rememberPagerState(pageCount = { maxOf(exclusives.size, 1) })
+    val reduced = rememberReducedMotion()
+
+    LaunchedEffect(exclusives.size, reduced) {
+        if (exclusives.size > 1 && !reduced) {
+            while (true) {
+                delay(6500)
+                if (!pagerState.isScrollInProgress) {
+                    val next = (pagerState.currentPage + 1) % exclusives.size
+                    pagerState.animateScrollToPage(next)
+                }
+            }
+        }
+    }
+
+    // Pull live profile values for Account Pulse Strip
+    val ratioValue = remember(state.profile) {
+        findProfileRow(state.profile?.rows, "ratio") ?: "—"
+    }
+    val uploadedValue = remember(state.profile) {
+        findProfileRow(state.profile?.rows, "uploaded") ?: "Live account"
+    }
+    val bonusValue = remember(state.seedbonusInfo, state.profile) {
+        state.seedbonusInfo?.balance?.takeIf { it.isNotBlank() }
+            ?: findProfileRow(state.profile?.rows, "bonus")
+            ?: findProfileRow(state.profile?.rows, "seedbonus")
+            ?: "—"
+    }
+    val seeding = state.activityInfo?.seeding ?: state.profile?.activity?.seeding ?: 0
+    val leeching = state.activityInfo?.leeching ?: state.profile?.activity?.leeching ?: 0
+    val hnrCount = state.hnr?.items?.size ?: 0
+
+    val activeCategory = if (state.homeCategories.isEmpty()) "" else state.homeCategories.first()
+    val categoryOptions = remember {
+        listOf(ConnectedOption("", "All")) +
+            Tbd.HOME_CATEGORIES.map { ConnectedOption(it, it) }
+    }
+
+    val sortOptions = remember {
+        listOf(
+            Tbd.HomeFilter.ALL to "All",
+            Tbd.HomeFilter.STAFF_PICKS to "Staff Picks",
+            Tbd.HomeFilter.TOP_RATED to "Top-rated",
+            Tbd.HomeFilter.TRENDING_WEEKLY to "Weekly",
+            Tbd.HomeFilter.TRENDING_MONTHLY to "Monthly",
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = 112.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        // 1. Header Row
+        item("header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Discover",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = scheme.onBackground,
+                    )
+                    Text(
+                        text = "Curated exclusives and live releases",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = TbdPillShape,
+                        color = scheme.secondaryContainer,
+                        contentColor = scheme.onSecondaryContainer,
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(TbdPillShape)
+                            .clickable {
+                                view.tickHaptic()
+                                vm.openFeatured()
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Archive",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh)
+                            .clickable {
+                                view.detentHaptic()
+                                vm.loadExclusives(force = true)
+                                vm.loadHomeTorrents(reset = true, keepContent = true)
+                                vm.loadProfile(force = true)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh",
+                            tint = scheme.onSurface,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Full-Bleed Hero Exclusives Carousel
+        item("hero") {
+            if (exclusives.isEmpty() && state.exclusivesLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(310.dp)
+                        .clip(RoundedCornerShape(32.dp))
+                        .background(scheme.surfaceContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExpressiveLoader(size = 54.dp)
+                }
+            } else if (exclusives.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxWidth(),
+                        pageSpacing = 12.dp,
+                    ) { page ->
+                        val item = exclusives[page]
+                        ExclusiveHeroCard(
+                            item = item,
+                            dataSaver = dataSaver,
+                            onOpen = {
+                                view.detentHaptic()
+                                vm.openTorrent(item.id)
+                            },
+                            onPrev = {
+                                scope.launch {
+                                    view.tickHaptic()
+                                    val prev = (page - 1 + exclusives.size) % exclusives.size
+                                    pagerState.animateScrollToPage(prev)
+                                }
+                            },
+                            onNext = {
+                                scope.launch {
+                                    view.tickHaptic()
+                                    val next = (page + 1) % exclusives.size
+                                    pagerState.animateScrollToPage(next)
+                                }
+                            },
+                        )
+                    }
+
+                    // Morphing pill-dot carousel indicator
+                    val indicatorCount = minOf(exclusives.size, 8)
+                    val activeDot = pagerState.currentPage % indicatorCount
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(indicatorCount) { idx ->
+                            val isActive = idx == activeDot
+                            val dotW by animateDpAsState(
+                                targetValue = if (isActive) 28.dp else 8.dp,
+                                animationSpec = if (reduced) snap() else spring(
+                                    dampingRatio = 0.7f,
+                                    stiffness = Spring.StiffnessMedium,
+                                ),
+                                label = "heroDot",
+                            )
+                            val dotColor by animateColorAsState(
+                                targetValue = if (isActive) scheme.primary else scheme.outlineVariant,
+                                animationSpec = if (reduced) snap() else TbdMotion.effects(),
+                                label = "heroDotColor",
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 3.dp)
+                                    .width(dotW)
+                                    .height(8.dp)
+                                    .clip(TbdPillShape)
+                                    .background(dotColor)
+                                    .clickable {
+                                        scope.launch {
+                                            view.tickHaptic()
+                                            pagerState.animateScrollToPage(idx)
+                                        }
+                                    },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. 2x2 Account Pulse Strip
+        item("pulse") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PulseStatCard(
+                        label = "Ratio",
+                        value = ratioValue,
+                        meta = uploadedValue,
+                        shape = OrganicShape.SOFT_BURST,
+                        containerColor = scheme.primaryContainer,
+                        contentColor = scheme.onPrimaryContainer,
+                        watermarkColor = scheme.primary.copy(alpha = 0.16f),
+                        onClick = {
+                            view.tickHaptic()
+                            vm.openProfile()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PulseStatCard(
+                        label = "Seedbonus",
+                        value = bonusValue,
+                        meta = "Shop & perks",
+                        shape = OrganicShape.COOKIE_7,
+                        containerColor = scheme.tertiaryContainer,
+                        contentColor = scheme.onTertiaryContainer,
+                        watermarkColor = scheme.tertiary.copy(alpha = 0.16f),
+                        onClick = {
+                            view.tickHaptic()
+                            vm.openSeedbonus()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PulseStatCard(
+                        label = "Swarm",
+                        value = "$seeding / $leeching",
+                        meta = "Seeding / Leeching",
+                        shape = OrganicShape.CLOVER,
+                        containerColor = scheme.secondaryContainer,
+                        contentColor = scheme.onSecondaryContainer,
+                        watermarkColor = scheme.secondary.copy(alpha = 0.16f),
+                        onClick = {
+                            view.tickHaptic()
+                            vm.openActivity()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PulseStatCard(
+                        label = "H&R Shield",
+                        value = if (hnrCount == 0) "Clear" else hnrCount.toString(),
+                        meta = if (hnrCount == 0) "All cleared" else "Active warning",
+                        shape = OrganicShape.SCALLOP,
+                        containerColor = if (hnrCount > 0) scheme.errorContainer else scheme.surfaceContainerHigh,
+                        contentColor = if (hnrCount > 0) scheme.onErrorContainer else scheme.onSurface,
+                        watermarkColor = if (hnrCount > 0) scheme.error.copy(alpha = 0.18f) else scheme.primary.copy(alpha = 0.12f),
+                        onClick = {
+                            view.tickHaptic()
+                            vm.openHnr()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        // 4. Browse Torrents Header + Controls
+        item("feedHeader") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Browse torrents",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onBackground,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(TbdPillShape)
+                            .background(scheme.surfaceContainer)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(if (gridMode) scheme.surfaceContainerLowest else Color.Transparent)
+                                .clickable {
+                                    view.toggleHaptic()
+                                    gridMode = true
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GridView,
+                                contentDescription = "Grid view",
+                                tint = if (gridMode) scheme.primary else scheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(if (!gridMode) scheme.surfaceContainerLowest else Color.Transparent)
+                                .clickable {
+                                    view.toggleHaptic()
+                                    gridMode = false
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ViewAgenda,
+                                contentDescription = "List view",
+                                tint = if (!gridMode) scheme.primary else scheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Connected Category Group
+                ExpressiveConnectedGroup(
+                    options = categoryOptions,
+                    selected = activeCategory,
+                    onSelect = { cat ->
+                        if (cat.isEmpty()) {
+                            vm.clearHomeFilters()
+                        } else {
+                            // Select single category cleanly
+                            vm.setHomeCategory("")
+                            vm.setHomeCategory(cat)
+                        }
+                    },
+                    scrollable = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // Sort Pills
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    sortOptions.forEach { (filter, label) ->
+                        val active = state.homeFilter == filter
+                        Box(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(TbdPillShape)
+                                .background(if (active) scheme.onSurface else scheme.surfaceContainer)
+                                .clickable {
+                                    view.tickHaptic()
+                                    vm.setHomeFilter(filter)
+                                }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) scheme.surface else scheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // Filter Toggles (Freeleech / Internal / Active)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ExpressiveFilterToggle(
+                        label = "Freeleech",
+                        icon = Icons.Rounded.AutoAwesome,
+                        active = state.homeFreeleech,
+                        onClick = { vm.toggleHomeFreeleech() },
+                    )
+                    ExpressiveFilterToggle(
+                        label = "Internal",
+                        icon = Icons.Rounded.VerifiedUser,
+                        active = state.homeInternal,
+                        onClick = { vm.toggleHomeInternal() },
+                    )
+                    ExpressiveFilterToggle(
+                        label = "Active",
+                        icon = Icons.Rounded.TrendingUp,
+                        active = state.homeActive,
+                        onClick = { vm.toggleHomeActive() },
+                    )
+                }
+            }
+        }
+
+        // 5. Feed Content (clean zero-pill expressive cards!)
+        if (state.homeLoading && state.homeTorrents.isEmpty()) {
+            item("feedLoading") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExpressiveLoader(size = 48.dp)
+                }
+            }
+        } else if (state.homeTorrents.isEmpty()) {
+            item("feedEmpty") {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = scheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "No releases match these filters",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Button(
+                            onClick = { vm.clearHomeFilters() },
+                            shape = TbdPillShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = scheme.primaryContainer,
+                                contentColor = scheme.onPrimaryContainer,
+                            ),
+                        ) {
+                            Text("Reset filters")
+                        }
+                    }
+                }
+            }
+        } else if (gridMode) {
+            items(state.homeTorrents, key = { "g-${it.id}" }) { torrent ->
+                DiscoverTorrentCard(
+                    torrent = torrent,
+                    downloading = state.downloadingId == torrent.id,
+                    onOpen = { vm.openTorrent(torrent.id) },
+                    onDownload = { vm.download(torrent.id, torrent.title) },
+                )
+            }
+        } else {
+            item("listContainer") {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = scheme.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(28.dp)),
+                ) {
+                    Column {
+                        state.homeTorrents.forEachIndexed { idx, torrent ->
+                            DiscoverTorrentListRow(
+                                torrent = torrent,
+                                downloading = state.downloadingId == torrent.id,
+                                onOpen = { vm.openTorrent(torrent.id) },
+                                onDownload = { vm.download(torrent.id, torrent.title) },
+                            )
+                            if (idx != state.homeTorrents.lastIndex) {
+                                HorizontalDivider(
+                                    color = scheme.outlineVariant.copy(alpha = 0.28f),
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.homeHasNext) {
+            item("loadMore") {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Button(
+                        onClick = { vm.loadHomeTorrents(reset = false) },
+                        enabled = !state.homeLoading,
+                        shape = TbdPillShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = scheme.secondaryContainer,
+                            contentColor = scheme.onSecondaryContainer,
+                        ),
+                    ) {
+                        if (state.homeLoading) {
+                            ExpressiveLoader(size = 18.dp, contained = false)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text("Load more releases")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExclusiveHeroCard(
+    item: Exclusive,
+    dataSaver: Boolean,
+    onOpen: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(340.dp)
+            .clip(RoundedCornerShape(32.dp))
+            .background(scheme.surfaceContainer)
+            .clickable(onClick = onOpen),
+    ) {
+        if (!dataSaver && item.posterUrl.isNotBlank()) {
+            AsyncImage(
+                model = item.posterUrl,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // Smooth dark gradient scrim for crisp readable text over full-bleed artwork
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.10f),
+                        0.45f to Color.Black.copy(alpha = 0.25f),
+                        1f to Color.Black.copy(alpha = 0.88f),
+                    ),
+                ),
+        )
+
+        // Subtle translucent carousel step buttons top-right
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .clickable(onClick = onPrev),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronLeft,
+                    contentDescription = "Previous",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .clickable(onClick = onNext),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = "Next",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+
+        // Bottom content overlay (matches DiscoverView.tsx exactly)
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "EXCLUSIVE · ${item.size}",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFFFD49E),
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${item.seeders} seeders · ${item.leechers} leechers",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color.White.copy(alpha = 0.88f),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Open release",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.NorthEast,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PulseStatCard(
+    label: String,
+    value: String,
+    meta: String,
+    shape: OrganicShape,
+    containerColor: Color,
+    contentColor: Color,
+    watermarkColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .height(112.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+    ) {
+        OrganicShapeView(
+            shape = shape,
+            color = watermarkColor,
+            modifier = Modifier
+                .size(86.dp)
+                .align(Alignment.BottomEnd)
+                .offset(x = 24.dp, y = 26.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor.copy(alpha = 0.8f),
+                maxLines = 1,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpressiveFilterToggle(
+    label: String,
+    icon: ImageVector,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
+    Row(
+        modifier = Modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (active) scheme.tertiary else Color.Transparent)
+            .then(
+                if (active) Modifier
+                else Modifier.border(1.dp, scheme.outlineVariant, RoundedCornerShape(12.dp)),
+            )
+            .clickable {
+                view.toggleHaptic()
+                onClick()
+            }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active) scheme.onTertiary else scheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (active) scheme.onTertiary else scheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun DiscoverTorrentCard(
+    torrent: Torrent,
+    downloading: Boolean,
+    onOpen: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = scheme.surfaceContainerLowest,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(26.dp))
+            .clickable {
+                view.tickHaptic()
+                onOpen()
+            },
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = buildString {
+                    append(torrent.category.ifBlank { "Release" })
+                    if (torrent.freeleech) append(" · Freeleech")
+                    if (torrent.added.isNotBlank()) append(" · ${torrent.added}")
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = if (torrent.freeleech) scheme.tertiary else scheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = torrent.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.28f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${torrent.size} · ${torrent.seeders} S / ${torrent.leechers} L",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = scheme.onSurfaceVariant,
+                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(scheme.primary)
+                        .clickable(enabled = !downloading) {
+                            view.confirmHaptic()
+                            onDownload()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (downloading) {
+                        ExpressiveLoader(size = 18.dp, color = scheme.onPrimary, contained = false)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = "Download",
+                            tint = scheme.onPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoverTorrentListRow(
+    torrent: Torrent,
+    downloading: Boolean,
+    onOpen: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                view.tickHaptic()
+                onOpen()
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = buildString {
+                    append(torrent.category.ifBlank { "Release" })
+                    if (torrent.added.isNotBlank()) append(" · ${torrent.added}")
+                    if (torrent.freeleech) append(" · Freeleech")
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (torrent.freeleech) scheme.tertiary else scheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = torrent.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${torrent.size} · ${torrent.seeders} seeders · ${torrent.completed} done",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(scheme.primaryContainer)
+                .clickable(enabled = !downloading) {
+                    view.confirmHaptic()
+                    onDownload()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (downloading) {
+                ExpressiveLoader(size = 18.dp, color = scheme.onPrimaryContainer, contained = false)
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = "Download",
+                    tint = scheme.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun findProfileRow(rows: List<Pair<String, String>>?, keyword: String): String? {
+    if (rows == null) return null
+    return rows.firstOrNull { (k, _) -> k.contains(keyword, ignoreCase = true) }?.second?.takeIf { it.isNotBlank() }
+}

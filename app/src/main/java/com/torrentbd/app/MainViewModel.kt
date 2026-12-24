@@ -604,12 +604,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun selectTab(index: Int) {
         if (state.tab == index) {
             when (index) {
-                0 -> loadExclusives(force = true)
-                1 -> when (state.hubTab) {
-                    0 -> loadHomeTorrents(reset = true)
-                    else -> loadMedia(reset = true)
+                0 -> {
+                    loadExclusives(force = true)
+                    loadHomeTorrents(reset = true, keepContent = true)
                 }
-                3 -> loadForums(force = true)
+                1 -> search(reset = true, keepContent = true)
+                2 -> loadForums(force = true)
+                3 -> loadProfile(force = true)
             }
             return
         }
@@ -618,14 +619,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             showProfile = false,
         )
         when (index) {
-            0 -> loadExclusives(force = true)
-            1 -> if (state.hubTab == 0) {
-                loadHomeTorrents(reset = state.homeTorrents.isEmpty())
-            } else {
-                loadMedia(reset = state.mediaItems.isEmpty())
+            0 -> {
+                loadExclusives(force = true)
+                if (state.homeTorrents.isEmpty() && !state.homeLoading) loadHomeTorrents(reset = true)
+                if (state.profile == null && !state.profileLoading) loadProfile()
+                if (state.hnr == null && !state.hnrLoading) loadHnr()
             }
-            2 -> if (!state.busy && !state.searched) search(reset = true)
-            3 -> loadForums()
+            1 -> if (!state.busy && !state.searched) search(reset = true)
+            2 -> if (!state.forumsLoaded && !state.forumsLoading) loadForums()
+            3 -> {
+                if (state.profile == null && !state.profileLoading) loadProfile()
+                if (state.hnr == null && !state.hnrLoading) loadHnr()
+            }
             else -> Unit
         }
     }

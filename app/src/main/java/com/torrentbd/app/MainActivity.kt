@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -119,6 +120,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
@@ -164,6 +166,17 @@ import com.torrentbd.app.ui.TeamsScreen
 import com.torrentbd.app.ui.TorrentDetailScreen
 import com.torrentbd.app.ui.FullScreenUpdateInstaller
 import com.torrentbd.app.ui.TbdFlowMark
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
+import com.torrentbd.app.ui.CommunityScreen
+import com.torrentbd.app.ui.DiscoverScreen
+import com.torrentbd.app.ui.VaultScreen
 import com.torrentbd.app.ui.UpdateNotice
 import com.torrentbd.app.ui.UserClassesScreen
 import com.torrentbd.app.ui.WatchlistsScreen
@@ -274,11 +287,11 @@ private data class Tab(
 )
 
 private val TABS = listOf(
-    Tab(R.string.nav_exclusives, Icons.Default.Star),
-    Tab(R.string.nav_torrents, Icons.Default.Download),
-    Tab(R.string.nav_search, Icons.Default.Search),
-    Tab(R.string.nav_forums, Icons.Default.Forum),
-    Tab(R.string.nav_settings, Icons.Default.Settings),
+    Tab(R.string.nav_exclusives, Icons.Rounded.LocalFireDepartment),
+    Tab(R.string.nav_search, Icons.Rounded.Search),
+    Tab(R.string.nav_forums, Icons.Rounded.ChatBubbleOutline),
+    Tab(R.string.nav_torrents, Icons.Rounded.Shield),
+    Tab(R.string.nav_settings, Icons.Rounded.Settings),
 )
 
 /**
@@ -383,14 +396,13 @@ private data class RefreshSpec(
  */
 private fun refreshSpecFor(route: Route, state: UiState, vm: MainViewModel): RefreshSpec? = when (route) {
     is Route.Tab -> when (route.index) {
-        0 -> RefreshSpec(state.exclusivesLoading) { vm.loadExclusives(force = true) }
-        1 -> if (state.hubTab == 0) {
-            RefreshSpec(state.homeLoading) { vm.loadHomeTorrents(reset = true, keepContent = true) }
-        } else {
-            RefreshSpec(state.mediaLoading) { vm.loadMedia(reset = true, keepContent = true) }
+        0 -> RefreshSpec(state.exclusivesLoading || state.homeLoading) {
+            vm.loadExclusives(force = true)
+            vm.loadHomeTorrents(reset = true, keepContent = true)
         }
-        2 -> RefreshSpec(state.busy) { vm.search(reset = true, keepContent = true) }
-        3 -> RefreshSpec(state.forumsLoading) { vm.loadForums(force = true) }
+        1 -> RefreshSpec(state.busy) { vm.search(reset = true, keepContent = true) }
+        2 -> RefreshSpec(state.forumsLoading) { vm.loadForums(force = true) }
+        3 -> RefreshSpec(state.profileLoading) { vm.loadProfile(force = true) }
         else -> null
     }
     Route.Profile -> RefreshSpec(state.profileLoading) { vm.loadProfile(force = true) }
@@ -859,24 +871,13 @@ private fun TabLayer(
                 showBack = false,
                 reduced = reduced,
                 onBack = {},
-                profile = {
-                    ProfileBubble(
-                        state = state,
-                        selected = state.showProfile && state.viewingUserId.isBlank(),
-                        onClick = vm::openProfile,
-                    )
-                },
-            )
-        },
-        bottomBar = {
-            ExpressiveBottomBar(
-                selected = state.tab,
-                compact = compact,
-                onSelect = vm::selectTab,
+                state = state,
+                vm = vm,
             )
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
             AnimatedContent(
                 targetState = state.tab,
                 contentKey = { it },
@@ -920,6 +921,16 @@ private fun TabLayer(
                         RouteBody(route = Route.Tab(tabIndex), state = state, vm = vm)
                     }
                 }
+            }
+            }
+            Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                ExpressiveBottomBar(
+                    selected = state.tab,
+                    compact = compact,
+                    unreadCount = state.unreadCount,
+                    hnrCount = state.hnr?.items?.size ?: 0,
+                    onSelect = vm::selectTab,
+                )
             }
         }
     }
@@ -990,13 +1001,8 @@ private fun DetailLayer(
                         showBack = true,
                         reduced = reduced,
                         onBack = { goBackFor(route, vm)?.invoke() },
-                        profile = {
-                            ProfileBubble(
-                                state = state,
-                                selected = route == Route.Profile,
-                                onClick = vm::openProfile,
-                            )
-                        },
+                        state = state,
+                        vm = vm,
                     )
                 },
             ) { padding ->
@@ -1041,10 +1047,10 @@ private fun RouteContent(route: Route, state: UiState, vm: MainViewModel) {
         Route.Featured -> FeaturedScreen(state, vm)
         is Route.Over -> OverlayContent(route.overlay, state, vm)
         is Route.Tab -> when (route.index) {
-            0 -> ExclusivesScreen(state, vm)
-            1 -> HomeTorrentsScreen(state, vm)
-            2 -> BrowseScreen(state, vm)
-            3 -> ForumsScreen(state, vm)
+            0 -> DiscoverScreen(state, vm)
+            1 -> BrowseScreen(state, vm)
+            2 -> CommunityScreen(state, vm)
+            3 -> VaultScreen(state, vm)
             else -> SettingsScreen(state, vm)
         }
     }
@@ -1085,312 +1091,240 @@ private fun OverlayContent(overlay: Overlay, state: UiState, vm: MainViewModel) 
 private fun ExpressiveBottomBar(
     selected: Int,
     compact: Boolean,
+    unreadCount: Int,
+    hnrCount: Int,
     onSelect: (Int) -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     val reduced = rememberReducedMotion()
-    Surface(
+    val view = LocalView.current
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 8.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(68.dp)
-                .padding(horizontal = 6.dp, vertical = 6.dp)
-                .selectableGroup(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TABS.forEachIndexed { index, tab ->
-                val isSelected = selected == index
-                val weight by animateFloatAsState(
-                    targetValue = if (isSelected && !compact) 1.62f else 1f,
-                    animationSpec = if (reduced) snap() else TbdMotion.expressiveSpatial(
-                        dampingRatio = 0.7f,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                    label = "navSlotWeight",
-                )
-                ExpressiveNavItem(
-                    tab = tab,
-                    selected = isSelected,
-                    compact = compact,
-                    modifier = Modifier.weight(weight),
-                    onClick = { onSelect(index) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExpressiveNavItem(
-    tab: Tab,
-    selected: Boolean,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val reduced = rememberReducedMotion()
-    val view = LocalView.current
-    val scheme = MaterialTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && !reduced) 0.93f else 1f,
-        animationSpec = if (reduced) snap() else TbdMotion.expressiveSpatialFast(),
-        label = "navPress",
-    )
-    val container by animateColorAsState(
-        targetValue = if (selected) scheme.primaryContainer else Color.Transparent,
-        animationSpec = if (reduced) snap() else TbdMotion.effects(),
-        label = "navContainer",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-        animationSpec = if (reduced) snap() else TbdMotion.effects(),
-        label = "navContent",
-    )
-    val label = stringResource(tab.labelRes)
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(22.dp))
-            .background(container)
-            .selectable(
-                selected = selected,
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                role = Role.Tab,
-                onClick = {
-                    if (selected) view.tickHaptic() else view.detentHaptic()
-                    onClick()
-                },
-            ),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = TbdPillShape,
+            color = scheme.surfaceContainerLowest.copy(alpha = 0.96f),
+            contentColor = scheme.onSurface,
+            tonalElevation = 2.dp,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.35f)),
         ) {
-            Icon(
-                imageVector = tab.icon,
-                contentDescription = if (selected && !compact) null else label,
-                tint = contentColor,
-                modifier = Modifier.size(24.dp),
-            )
-            AnimatedVisibility(
-                visible = selected && !compact,
-                enter = if (reduced) {
-                    EnterTransition.None
-                } else {
-                    fadeIn(tween(TbdMotion.FAST_MS)) + expandHorizontally(
-                        animationSpec = TbdMotion.standardSpatial(),
-                        expandFrom = Alignment.Start,
-                    )
-                },
-                exit = if (reduced) {
-                    ExitTransition.None
-                } else {
-                    fadeOut(tween(120)) + shrinkHorizontally(
-                        animationSpec = tween(160, easing = FastOutSlowInEasing),
-                        shrinkTowards = Alignment.Start,
-                    )
-                },
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp)
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = contentColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                TABS.forEachIndexed { index, tab ->
+                    val isSelected = selected == index
+                    val badge = when (index) {
+                        2 -> unreadCount
+                        3 -> hnrCount
+                        else -> 0
+                    }
+                    val container by animateColorAsState(
+                        targetValue = if (isSelected) scheme.primaryContainer else Color.Transparent,
+                        animationSpec = if (reduced) snap() else TbdMotion.effects(),
+                        label = "pillNavBg",
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (isSelected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                        animationSpec = if (reduced) snap() else TbdMotion.effects(),
+                        label = "pillNavFg",
+                    )
+                    val label = stringResource(tab.labelRes)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(TbdPillShape)
+                            .background(container)
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.Tab,
+                                onClick = {
+                                    if (isSelected) view.tickHaptic() else view.detentHaptic()
+                                    onSelect(index)
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = label,
+                                tint = iconTint,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            if (badge > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = 6.dp, y = (-5).dp)
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(scheme.tertiary)
+                                        .border(1.5.dp, scheme.surfaceContainerLowest, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (badge > 9) "9+" else badge.toString(),
+                                        fontSize = 9.sp,
+                                        lineHeight = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = scheme.onTertiary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 /**
- * The app header. It is a tonal sheet with generous rounded bottom corners that draws
- * behind the transparent status bar, so the status bar and header read as one surface.
- * The logo is centred against the full screen width, not the space left over between
- * the back button and the profile bubble, so showing or hiding actions never shifts it.
+ * Pixel-accurate top bar matching Screenshot_20261224-130741:
+ *  - Seamless flat header under transparent status bar
+ *  - Left: TbdFlowMark + bold "TBD Flow" wordmark (or crisp circular Back button)
+ *  - Right: Bell notifications icon (with unread badge) + quick Light/Dark toggle
  */
 @Composable
 private fun TbdTopBar(
     showBack: Boolean,
     reduced: Boolean,
     onBack: () -> Unit,
-    profile: @Composable () -> Unit,
+    state: UiState,
+    vm: MainViewModel,
 ) {
     val view = LocalView.current
+    val scheme = MaterialTheme.colorScheme
+    val systemDark = isSystemInDarkTheme()
+    val isDark = when (state.themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 1.dp,
+        color = scheme.surfaceContainerLowest.copy(alpha = 0.94f),
+        contentColor = scheme.onSurface,
+        tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .height(64.dp)
-                .padding(horizontal = 8.dp),
-        ) {
+        Column(Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .height(52.dp)
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                TbdFlowMark(size = 30.dp)
+                if (showBack) {
+                    IconButton(
+                        onClick = {
+                            view.detentHaptic()
+                            onBack()
+                        },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = scheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                } else {
+                    TbdFlowMark(size = 30.dp)
+                    Spacer(Modifier.width(10.dp))
+                }
+
                 Text(
                     text = "TBD Flow",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = scheme.onSurface,
                 )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 5.dp)
-                    .width(28.dp)
-                    .height(3.dp)
-                    .clip(TbdPillShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
-            )
-            AnimatedVisibility(
-                visible = showBack,
-                enter = if (reduced) {
-                    EnterTransition.None
-                } else {
-                    scaleIn(
-                        animationSpec = TbdMotion.expressiveSpatial(),
-                        initialScale = 0.7f,
-                    ) + fadeIn(tween(TbdMotion.FAST_MS))
-                },
-                exit = if (reduced) {
-                    ExitTransition.None
-                } else {
-                    scaleOut(
-                        animationSpec = TbdMotion.effects<Float>(),
-                        targetScale = 0.7f,
-                    ) + fadeOut(tween(120))
-                },
-                modifier = Modifier.align(Alignment.CenterStart),
-            ) {
+
+                Spacer(Modifier.weight(1f))
+
+                // Bell notifications button with unread badge
+                Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    IconButton(
+                        onClick = {
+                            view.tickHaptic()
+                            vm.openNotifications()
+                        },
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Notifications,
+                            contentDescription = "Notifications",
+                            tint = scheme.onSurface,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    if (state.unreadCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 3.dp, end = 3.dp)
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(scheme.tertiary)
+                                .border(1.5.dp, scheme.surfaceContainerLowest, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (state.unreadCount > 9) "9+" else state.unreadCount.toString(),
+                                fontSize = 9.sp,
+                                lineHeight = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = scheme.onTertiary,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(2.dp))
+
+                // Quick Light/Dark toggle
                 IconButton(
                     onClick = {
-                        view.detentHaptic()
-                        onBack()
+                        view.toggleHaptic()
+                        vm.setThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
                     },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    modifier = Modifier.size(38.dp),
                 ) {
                     Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = "Toggle theme",
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(21.dp),
                     )
                 }
             }
             Box(
-                modifier = Modifier.align(Alignment.CenterEnd),
-            ) {
-                profile()
-            }
-        }
-    }
-}
-
-/** The round contained profile shortcut in the top-right corner of the app bar. */
-@Composable
-private fun ProfileBubble(state: UiState, selected: Boolean, onClick: () -> Unit) {
-    val reduced = rememberReducedMotion()
-    val scheme = MaterialTheme.colorScheme
-    val container by animateColorAsState(
-        targetValue = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-        animationSpec = if (reduced) snap() else TbdMotion.effects(),
-        label = "profileContainer",
-    )
-    val ring by animateColorAsState(
-        targetValue = if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.65f),
-        animationSpec = if (reduced) snap() else TbdMotion.effects(),
-        label = "profileRing",
-    )
-    val avatarUrl = state.profile?.avatarUrl.orEmpty()
-    Box(
-        modifier = Modifier
-            .padding(end = 2.dp)
-            .size(48.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape)
-                .background(container)
-                .border(2.dp, ring, CircleShape)
-                .bouncyClickable(onClick = onClick)
-                .padding(6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            ProfileAvatar(url = avatarUrl, size = 30)
-        }
-        AnimatedVisibility(
-            visible = state.unreadCount > 0,
-            enter = if (reduced) {
-                EnterTransition.None
-            } else {
-                scaleIn(
-                    animationSpec = TbdMotion.expressiveSpatial(),
-                    initialScale = 0.5f,
-                ) + fadeIn(tween(TbdMotion.FAST_MS))
-            },
-            exit = if (reduced) {
-                ExitTransition.None
-            } else {
-                scaleOut(
-                    animationSpec = TbdMotion.standardSpatial(),
-                    targetScale = 0.5f,
-                ) + fadeOut(tween(120))
-            },
-            modifier = Modifier.align(Alignment.TopEnd),
-        ) {
-            Box(
                 modifier = Modifier
-                    .padding(top = 2.dp, end = 1.dp)
-                    .background(scheme.error, TbdPillShape)
-                    .border(2.dp, scheme.surfaceContainerLow, TbdPillShape)
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (state.unreadCount > 99) "99+" else state.unreadCount.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onError,
-                )
-            }
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(scheme.outlineVariant.copy(alpha = 0.25f)),
+            )
         }
     }
 }
