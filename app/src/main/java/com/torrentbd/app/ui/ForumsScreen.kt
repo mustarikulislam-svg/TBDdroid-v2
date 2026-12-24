@@ -65,7 +65,7 @@ import com.torrentbd.app.UiState
 
 /** The forum index: latest topics, then every section grouped like the website. */
 @Composable
-fun ForumsScreen(state: UiState, vm: MainViewModel) {
+fun ForumsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false) {
     val forums = state.forums
     val view = LocalView.current
     when {
@@ -98,15 +98,22 @@ fun ForumsScreen(state: UiState, vm: MainViewModel) {
             LazyColumn(
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = if (embedded) 4.dp else 12.dp,
+                    bottom = if (embedded) 112.dp else 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    TbdHeroHeader(
-                        title = stringResource(R.string.nav_forums),
-                        icon = Icons.Default.Forum,
-                        modifier = Modifier.staggeredAppear(0),
-                    )
+                if (!embedded) {
+                    item {
+                        TbdHeroHeader(
+                            title = stringResource(R.string.nav_forums),
+                            icon = Icons.Default.Forum,
+                            modifier = Modifier.staggeredAppear(0),
+                        )
+                    }
                 }
                 if (forums.latest.isNotEmpty()) {
                     item {

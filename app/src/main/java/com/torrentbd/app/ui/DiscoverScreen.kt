@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,14 +33,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Button
@@ -59,12 +66,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,10 +96,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun DiscoverScreen(state: UiState, vm: MainViewModel) {
     val scheme = MaterialTheme.colorScheme
+    val sem = LocalSemanticColors.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val dataSaver = LocalDataSaver.current
-    var gridMode by remember { mutableStateOf(false) }
+    var gridMode by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         if (!state.exclusivesLoaded && !state.exclusivesLoading) vm.loadExclusives()
@@ -386,9 +394,9 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         value = if (hnrCount == 0) "Clear" else hnrCount.toString(),
                         meta = if (hnrCount == 0) "All cleared" else "Active warning",
                         shape = OrganicShape.SCALLOP,
-                        containerColor = if (hnrCount > 0) scheme.errorContainer else scheme.surfaceContainerHigh,
-                        contentColor = if (hnrCount > 0) scheme.onErrorContainer else scheme.onSurface,
-                        watermarkColor = if (hnrCount > 0) scheme.error.copy(alpha = 0.18f) else scheme.primary.copy(alpha = 0.12f),
+                        containerColor = if (hnrCount > 0) sem.warningContainer else sem.successContainer,
+                        contentColor = if (hnrCount > 0) sem.onWarningContainer else sem.onSuccessContainer,
+                        watermarkColor = if (hnrCount > 0) sem.warning.copy(alpha = 0.22f) else sem.success.copy(alpha = 0.22f),
                         onClick = {
                             view.tickHaptic()
                             vm.openHnr()
@@ -752,8 +760,8 @@ private fun ExclusiveHeroCard(
                 Text(
                     text = "${item.seeders} seeders · ${item.leechers} leechers",
                     style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color.White.copy(alpha = 0.88f),
+                    fontFamily = MonoFontFamily,
+                    color = Color.White.copy(alpha = 0.90f),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -883,74 +891,105 @@ private fun DiscoverTorrentCard(
     onDownload: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val sem = LocalSemanticColors.current
     val view = LocalView.current
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(28.dp),
         color = scheme.surfaceContainerLowest,
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(26.dp))
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.30f), RoundedCornerShape(28.dp))
             .clickable {
                 view.tickHaptic()
                 onOpen()
             },
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = buildString {
-                    append(torrent.category.ifBlank { "Release" })
-                    if (torrent.freeleech) append(" · Freeleech")
-                    if (torrent.added.isNotBlank()) append(" · ${torrent.added}")
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (torrent.freeleech) scheme.tertiary else scheme.primary,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Column {
+            // Expressive 16:9 Category Artwork Header Band (matches ExpressivePoster in Preview)
+            ExpressiveCategoryPoster(
+                category = torrent.category,
+                seedKey = torrent.id.ifBlank { torrent.title },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 20.dp, bottomEnd = 20.dp)),
             )
-            Text(
-                text = torrent.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = scheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.28f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "${torrent.size} · ${torrent.seeders} S / ${torrent.leechers} L",
+                    text = buildString {
+                        append(torrent.category.ifBlank { "Release" })
+                        if (torrent.freeleech) append(" · Freeleech")
+                        if (torrent.added.isNotBlank()) append(" · ${torrent.added}")
+                    },
                     style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = scheme.onSurfaceVariant,
+                    color = if (torrent.freeleech) scheme.tertiary else scheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(scheme.primary)
-                        .clickable(enabled = !downloading) {
-                            view.confirmHaptic()
-                            onDownload()
-                        },
-                    contentAlignment = Alignment.Center,
+                Text(
+                    text = torrent.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.28f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (downloading) {
-                        ExpressiveLoader(size = 18.dp, color = scheme.onPrimary, contained = false)
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = "Download",
-                            tint = scheme.onPrimary,
-                            modifier = Modifier.size(18.dp),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = torrent.size,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = MonoFontFamily,
+                            color = scheme.onSurfaceVariant,
                         )
+                        Text("·", color = scheme.onSurfaceVariant.copy(alpha = 0.5f))
+                        Text(
+                            text = "${torrent.seeders} S",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            color = sem.success,
+                        )
+                        Text(
+                            text = "/ ${torrent.leechers} L",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = MonoFontFamily,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(scheme.primary)
+                            .clickable(enabled = !downloading) {
+                                view.confirmHaptic()
+                                onDownload()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (downloading) {
+                            ExpressiveLoader(size = 18.dp, color = scheme.onPrimary, contained = false)
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = "Download",
+                                tint = scheme.onPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -978,6 +1017,14 @@ private fun DiscoverTorrentListRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        ExpressiveCategoryPoster(
+            category = torrent.category,
+            seedKey = torrent.id.ifBlank { torrent.title },
+            compact = true,
+            modifier = Modifier
+                .size(width = 72.dp, height = 56.dp)
+                .clip(RoundedCornerShape(16.dp)),
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1005,7 +1052,7 @@ private fun DiscoverTorrentListRow(
             Text(
                 text = "${torrent.size} · ${torrent.seeders} seeders · ${torrent.completed} done",
                 style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = MonoFontFamily,
                 fontSize = 11.sp,
                 color = scheme.onSurfaceVariant,
             )
@@ -1013,7 +1060,7 @@ private fun DiscoverTorrentListRow(
         Box(
             modifier = Modifier
                 .size(38.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(scheme.primaryContainer)
                 .clickable(enabled = !downloading) {
                     view.confirmHaptic()
@@ -1029,6 +1076,91 @@ private fun DiscoverTorrentListRow(
                     contentDescription = "Download",
                     tint = scheme.onPrimaryContainer,
                     modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Exact Compose port of ExpressivePoster in MaterialShapes.tsx for category artwork headers. */
+@Composable
+fun ExpressiveCategoryPoster(
+    category: String,
+    seedKey: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val catLower = category.lowercase()
+    val icon = when {
+        catLower.contains("tv") || catLower.contains("series") || catLower.contains("episode") -> Icons.Rounded.Tv
+        catLower.contains("game") || catLower.contains("pc") || catLower.contains("console") -> Icons.Rounded.SportsEsports
+        catLower.contains("music") || catLower.contains("audio") || catLower.contains("flac") -> Icons.Rounded.MusicNote
+        catLower.contains("anime") -> Icons.Rounded.AutoAwesome
+        catLower.contains("book") || catLower.contains("ebook") || catLower.contains("comic") -> Icons.Rounded.Book
+        catLower.contains("tutor") || catLower.contains("course") || catLower.contains("doc") -> Icons.Rounded.School
+        else -> Icons.Rounded.Movie
+    }
+    val hueIndex = kotlin.math.abs(seedKey.hashCode()) % 3
+    val container = when (hueIndex) {
+        1 -> scheme.secondaryContainer
+        2 -> scheme.tertiaryContainer
+        else -> scheme.primaryContainer
+    }
+    val onContainer = when (hueIndex) {
+        1 -> scheme.onSecondaryContainer
+        2 -> scheme.onTertiaryContainer
+        else -> scheme.onPrimaryContainer
+    }
+    val watermark = when (hueIndex) {
+        1 -> scheme.secondary.copy(alpha = 0.22f)
+        2 -> scheme.tertiary.copy(alpha = 0.22f)
+        else -> scheme.primary.copy(alpha = 0.20f)
+    }
+    val shape = when (kotlin.math.abs(seedKey.hashCode() / 3) % 4) {
+        1 -> OrganicShape.SOFT_BURST
+        2 -> OrganicShape.CLOVER
+        3 -> OrganicShape.SCALLOP
+        else -> OrganicShape.COOKIE_7
+    }
+
+    Box(
+        modifier = modifier.background(container),
+        contentAlignment = Alignment.Center,
+    ) {
+        OrganicShapeView(
+            shape = shape,
+            color = watermark,
+            modifier = Modifier
+                .size(if (compact) 54.dp else 148.dp)
+                .rotate(-8f),
+        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 32.dp else 48.dp)
+                    .clip(RoundedCornerShape(if (compact) 11.dp else 16.dp))
+                    .background(scheme.surfaceContainerLowest.copy(alpha = 0.72f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = onContainer,
+                    modifier = Modifier.size(if (compact) 17.dp else 22.dp),
+                )
+            }
+            if (!compact) {
+                Text(
+                    text = category.ifBlank { "Release" },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = onContainer.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

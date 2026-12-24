@@ -1,8 +1,6 @@
 package com.torrentbd.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -10,6 +8,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,22 +25,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,29 +55,38 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.SearchFilters
 import com.torrentbd.app.Tbd
 import com.torrentbd.app.UiState
 
+/**
+ * Pixel-accurate Kotlin/Compose port of ExploreView.tsx wired to 100% live TorrentBD Khoj search:
+ *  - Display heading "Explore" + subtitle + tonal Watchlists button
+ *  - Giant 56dp pill search bar + 56dp rounded-[18dp] filter toggle button
+ *  - Connected scope switcher (Torrents | Movies | TV Series | Forums | Users | FAQ)
+ *  - Expandable rounded-[28dp] filter panel + clean zero-pill rounded-[28dp] results container
+ */
 @Composable
 fun BrowseScreen(state: UiState, vm: MainViewModel) {
+    val scheme = MaterialTheme.colorScheme
+    val sem = LocalSemanticColors.current
     val scope = state.searchScope
     val uri = LocalUriHandler.current
     val reduced = rememberReducedMotion()
@@ -87,329 +103,228 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
         Tbd.SearchScope.FAQ -> state.searchFaqs.size
         Tbd.SearchScope.USERS -> state.searchUsers.size
     }
-    val headerVisible = rememberScrollAwareHeader(
-        listState = listState,
-        enabled = resultCount > 0,
-    )
-    var headerHeightPx by remember { mutableIntStateOf(0) }
-    val headerOffset by animateFloatAsState(
-        targetValue = if (headerVisible) 0f else 1f,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "searchHeaderOffset",
-    )
-    val headerHeight = with(LocalDensity.current) { headerHeightPx.toDp() }
 
-    Box(Modifier.fillMaxSize().clipToBounds()) {
-        when {
-            state.busy && resultCount == 0 -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = headerHeight),
-            ) {
-                LoadingScreen("Searching…")
-            }
+    val scopeOptions = remember {
+        listOf(
+            ConnectedOption(Tbd.SearchScope.TORRENTS, "Torrents"),
+            ConnectedOption(Tbd.SearchScope.MOVIES, "Movies"),
+            ConnectedOption(Tbd.SearchScope.SERIES, "TV Series"),
+            ConnectedOption(Tbd.SearchScope.FORUMS, "Forums"),
+            ConnectedOption(Tbd.SearchScope.USERS, "Users"),
+            ConnectedOption(Tbd.SearchScope.FAQ, "FAQ"),
+        )
+    }
 
-            resultCount == 0 -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = headerHeight),
+    val placeholder = when (scope) {
+        Tbd.SearchScope.TORRENTS -> "Search releases, tags, IMDb…"
+        Tbd.SearchScope.MOVIES -> "Search movies…"
+        Tbd.SearchScope.SERIES -> "Search TV series…"
+        Tbd.SearchScope.FORUMS -> "Search forum topics…"
+        Tbd.SearchScope.FAQ -> "Search FAQ…"
+        Tbd.SearchScope.USERS -> "Search members…"
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        // 1. Header Row
+        item("exploreHeader") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(32.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Surface(
-                        shape = TbdHeroShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(84.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(38.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (state.searched) "Nothing found. Try a different search or filter."
-                        else "Search ${scope.label.lowercase()} or pick a filter.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Explore",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = scheme.onBackground,
+                    )
+                    Text(
+                        text = "Unified Khoj search, Movies & TV, and Watchlists",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
                     )
                 }
-            }
-
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = headerHeight + 4.dp,
-                        bottom = 4.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = TbdPillShape,
+                    color = scheme.secondaryContainer,
+                    contentColor = scheme.onSecondaryContainer,
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(TbdPillShape)
+                        .clickable {
+                            view.tickHaptic()
+                            val kind = if (scope == Tbd.SearchScope.SERIES) {
+                                Tbd.MediaKind.SERIES
+                            } else {
+                                Tbd.MediaKind.MOVIE
+                            }
+                            vm.openWatchlists(kind)
+                        },
                 ) {
-                    when (scope) {
-                        Tbd.SearchScope.TORRENTS -> itemsIndexed(
-                            state.searchTorrents,
-                            key = { _, torrent -> "t-${torrent.id}" },
-                        ) { index, torrent ->
-                            TorrentResultCard(
-                                torrent = torrent,
-                                enabled = !state.busy,
-                                onClick = { vm.openTorrent(torrent.id) },
-                                onDownload = { vm.download(torrent.id, torrent.title) },
-                                downloading = state.busy && state.downloadingId == torrent.id,
-                                modifier = Modifier.staggeredAppear(index),
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BookmarkAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Watchlists",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Giant 56dp Pill Search Bar + Filter Toggle Button
+        item("searchBar") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                        .clip(TbdPillShape)
+                        .background(scheme.surfaceContainer)
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (state.query.isEmpty()) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Tbd.SearchScope.MOVIES, Tbd.SearchScope.SERIES -> itemsIndexed(
-                            state.searchMedia,
-                            key = { _, item -> "m-${item.id}" },
-                        ) { index, item ->
-                            MediaCard(
-                                item = item,
-                                onClick = { vm.openMediaDetail(item.kind, item.id) },
-                                modifier = Modifier.staggeredAppear(index),
+                        BasicTextField(
+                            value = state.query,
+                            onValueChange = vm::setQuery,
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontFamily = BodyFontFamily,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = scheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(scheme.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    view.confirmHaptic()
+                                    vm.search(reset = true)
+                                },
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (state.busy) {
+                        ExpressiveLoader(size = 18.dp, contained = false)
+                    } else if (state.query.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(scheme.surfaceContainerHigh)
+                                .clickable {
+                                    view.tickHaptic()
+                                    vm.setQuery("")
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear search",
+                                tint = scheme.onSurface,
+                                modifier = Modifier.size(16.dp),
                             )
-                        }
-                        Tbd.SearchScope.FORUMS -> itemsIndexed(
-                            state.searchTopics,
-                            key = { _, item -> "f-${item.topicId}" },
-                        ) { index, topic ->
-                            Card(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .staggeredAppear(index)
-                                    .bouncyClickable {
-                                        vm.openForumTopic(topic.topicId, topic.title)
-                                    },
-                            ) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Text(
-                                        text = topic.title,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (topic.meta.isNotBlank()) {
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = topic.meta,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Tbd.SearchScope.FAQ -> {
-                            itemsIndexed(
-                                state.searchFaqs,
-                                key = { _, item -> "faq-${item.id}" },
-                            ) { index, faq ->
-                                Card(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .staggeredAppear(index)
-                                        .bouncyClickable {
-                                            runCatching { uri.openUri(faq.url) }
-                                        },
-                                ) {
-                                    Text(
-                                        text = faq.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.padding(12.dp),
-                                    )
-                                }
-                            }
-                        }
-                        Tbd.SearchScope.USERS -> itemsIndexed(
-                            state.searchUsers,
-                            key = { _, item -> "u-${item.id}" },
-                        ) { index, user ->
-                            Card(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .staggeredAppear(index)
-                                    .bouncyClickable { vm.openUser(user.id) },
-                            ) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Text(
-                                        text = user.username,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    if (user.rank.isNotBlank() || user.details.isNotBlank()) {
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = listOf(user.rank, user.details)
-                                                .filter { it.isNotBlank() }
-                                                .distinct()
-                                                .joinToString("  ·  "),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
+                }
 
-                    if (scope != Tbd.SearchScope.FAQ && (state.page > 1 || state.hasNext)) {
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TextButton(
-                                    onClick = {
-                                        view.tickHaptic()
-                                        vm.jumpToFirstPage()
-                                    },
-                                    enabled = state.page > 1 && !state.busy,
-                                ) { Text("First page") }
-                                Spacer(Modifier.width(8.dp))
-                                Surface(
-                                    shape = TbdPillShape,
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ) {
-                                    Text(
-                                        text = "Page ${state.page}",
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                TextButton(
-                                    onClick = {
-                                        view.tickHaptic()
-                                        vm.nextPage()
-                                    },
-                                    enabled = state.hasNext && !state.busy,
-                                ) { Text("Next") }
-                            }
+                // 56dp rounded-[18dp] Filter Toggle Button
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            if (showFilters || filterCount > 0) scheme.primary
+                            else scheme.secondaryContainer,
+                        )
+                        .clickable {
+                            view.toggleHaptic()
+                            showFilters = !showFilters
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = "Toggle filters",
+                        tint = if (showFilters || filterCount > 0) scheme.onPrimary
+                        else scheme.onSecondaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    if (filterCount > 0 && !showFilters) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(scheme.tertiary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = filterCount.toString(),
+                                color = scheme.onTertiary,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { headerHeightPx = it.height }
-                .graphicsLayer {
-                    translationY = -headerOffset * headerHeightPx
-                }
-                .background(MaterialTheme.colorScheme.background),
-        ) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                items(Tbd.SearchScope.values().toList()) { item ->
-                    FilterChip(
-                        selected = scope == item,
-                        onClick = {
-                            view.toggleHaptic()
-                            vm.setSearchScope(item)
-                        },
-                        label = { Text(item.label) },
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = vm::setQuery,
-                placeholder = {
-                    Text(
-                        when (scope) {
-                            Tbd.SearchScope.TORRENTS -> "Search torrents"
-                            Tbd.SearchScope.MOVIES -> "Search movies"
-                            Tbd.SearchScope.SERIES -> "Search TV series"
-                            Tbd.SearchScope.FORUMS -> "Search forum topics"
-                            Tbd.SearchScope.FAQ -> "Search FAQ"
-                            Tbd.SearchScope.USERS -> "Search users"
-                        },
-                    )
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.busy) {
-                        ExpressiveLoader(size = 16.dp)
-                    } else {
-                        Row {
-                            if (state.query.isNotEmpty()) {
-                                IconButton(
-                                    onClick = {
-                                        view.tickHaptic()
-                                        vm.setQuery("")
-                                    },
-                                ) {
-                                    Icon(Icons.Default.Clear, contentDescription = "Clear search")
-                                }
-                            }
-                            IconButton(
-                                onClick = {
-                                    view.confirmHaptic()
-                                    vm.search(reset = true)
-                                },
-                            ) {
-                                Icon(Icons.Default.Search, contentDescription = "Search")
-                            }
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { vm.search(reset = true) }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        // 3. Connected Scope Switcher
+        item("scopeSwitcher") {
+            ExpressiveConnectedGroup(
+                options = scopeOptions,
+                selected = scope,
+                onSelect = { vm.setSearchScope(it) },
+                scrollable = true,
+                modifier = Modifier.fillMaxWidth(),
             )
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = {
-                        view.tickHaptic()
-                        showFilters = !showFilters
-                    },
-                ) {
-                    Text(if (showFilters) "Hide filters" else "Filters" + if (filterCount > 0) " ($filterCount)" else "")
-                }
-                if (filterCount > 0) {
-                    TextButton(
-                        onClick = {
-                            view.tickHaptic()
-                            vm.clearSearchFilters()
-                        },
-                    ) { Text("Clear all") }
-                }
-                Spacer(Modifier.weight(1f))
-                if (state.query.isNotBlank() && scope == Tbd.SearchScope.TORRENTS) {
-                    TextButton(
-                        onClick = {
-                            view.confirmHaptic()
-                            vm.search(reset = true)
-                        },
-                    ) { Text("Refresh") }
-                }
-            }
-
+        // 4. Expandable Filter Panel
+        item("filtersPanel") {
             AnimatedVisibility(
                 visible = showFilters,
                 enter = expandVertically(
@@ -420,97 +335,474 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                 ) + fadeOut(tween(if (reduced) 0 else TbdMotion.FAST_MS)),
             ) {
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 1.dp,
+                    shape = RoundedCornerShape(28.dp),
+                    color = scheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     SearchFilterPanel(
                         scope = scope,
                         initial = state.searchFilters,
-                        onApply = vm::updateSearchFilters,
+                        onApply = {
+                            vm.updateSearchFilters(it)
+                            showFilters = false
+                        },
                     )
                 }
             }
+        }
 
-            if (activeChips.isNotEmpty()) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(bottom = 4.dp),
-                ) {
-                    items(activeChips) { label ->
-                        Badge(
-                            text = label,
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                        )
-                    }
-                }
-            }
-
-            if (state.query.isBlank() && state.searchHistory.isNotEmpty() && state.searchFilters == SearchFilters()) {
+        // 5. Active Filter Summary Line
+        if (activeChips.isNotEmpty()) {
+            item("activeChips") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "Recent",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    activeChips.forEach { label ->
+                        Box(
+                            modifier = Modifier
+                                .clip(TbdPillShape)
+                                .background(scheme.secondaryContainer)
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSecondaryContainer,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            view.tickHaptic()
+                            vm.clearSearchFilters()
+                        },
+                    ) { Text("Clear all") }
+                }
+            }
+        }
+
+        // 6. Recent Searches Row
+        if (state.query.isBlank() && state.searchHistory.isNotEmpty() && state.searchFilters == SearchFilters()) {
+            item("recentSearches") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Recent:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    state.searchHistory.forEach { history ->
+                        Box(
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(TbdPillShape)
+                                .background(scheme.surfaceContainer)
+                                .clickable {
+                                    view.tickHaptic()
+                                    vm.applySearchHistory(history)
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = history,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurface,
+                            )
+                        }
+                    }
                     TextButton(
                         onClick = {
                             view.tickHaptic()
                             vm.clearSearchHistory()
                         },
-                    ) { Text("Clear history") }
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) { Text("Clear", style = MaterialTheme.typography.labelMedium) }
                 }
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(state.searchHistory) { history ->
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                view.tickHaptic()
-                                vm.applySearchHistory(history)
-                            },
-                            label = { Text(history) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
             }
+        }
 
-            if (resultCount > 0) {
+        // 7. Result Count Label
+        if (resultCount > 0) {
+            item("resultCount") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        shape = TbdPillShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    Text(
+                        text = buildString {
+                            append(state.total?.let { "$it results" } ?: "$resultCount results")
+                            append(" · Page ${state.page}")
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = MonoFontFamily,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    if (state.busy) ExpressiveLoader(size = 16.dp, contained = false)
+                }
+            }
+        }
+
+        // 8. Results Content
+        when {
+            state.busy && resultCount == 0 -> item("searching") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 52.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        ExpressiveLoader(size = 48.dp)
                         Text(
-                            text = buildString {
-                                append(state.total?.let { "$it results" } ?: "$resultCount results")
-                                append(" · page ${state.page}")
-                            },
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "Searching ${scope.label.lowercase()}…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.weight(1f))
-                    if (state.busy) ExpressiveLoader(size = 16.dp)
                 }
-                Spacer(Modifier.height(2.dp))
+            }
+
+            resultCount == 0 -> item("empty") {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = scheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 42.dp, horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OrganicShapeView(
+                            shape = OrganicShape.COOKIE_7,
+                            color = scheme.primaryContainer,
+                            modifier = Modifier.size(64.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        Text(
+                            text = if (state.searched) "Nothing found" else "Search ${scope.label}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = if (state.searched) "Try a different keyword or loosen filters."
+                            else "Type a release, movie, member, or tap Filters to browse.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            scope == Tbd.SearchScope.TORRENTS -> item("torrentResults") {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = scheme.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(28.dp)),
+                ) {
+                    Column {
+                        state.searchTorrents.forEachIndexed { idx, torrent ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        view.tickHaptic()
+                                        vm.openTorrent(torrent.id)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                ExpressiveCategoryPoster(
+                                    category = torrent.category,
+                                    seedKey = torrent.id.ifBlank { torrent.title },
+                                    compact = true,
+                                    modifier = Modifier
+                                        .size(width = 64.dp, height = 48.dp)
+                                        .clip(RoundedCornerShape(14.dp)),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        text = torrent.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = scheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = listOfNotNull(
+                                                torrent.category.takeIf { it.isNotBlank() },
+                                                torrent.size.takeIf { it.isNotBlank() },
+                                            ).joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = MonoFontFamily,
+                                            color = scheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${torrent.seeders} S",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = MonoFontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = sem.success,
+                                        )
+                                        if (torrent.freeleech) {
+                                            Text(
+                                                text = "FL",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = scheme.tertiary,
+                                            )
+                                        }
+                                    }
+                                }
+                                val downloading = state.busy && state.downloadingId == torrent.id
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(scheme.primaryContainer)
+                                        .clickable(enabled = !downloading) {
+                                            view.confirmHaptic()
+                                            vm.download(torrent.id, torrent.title)
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (downloading) {
+                                        ExpressiveLoader(size = 16.dp, color = scheme.onPrimaryContainer, contained = false)
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = "Download",
+                                            tint = scheme.onPrimaryContainer,
+                                            modifier = Modifier.size(17.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (idx != state.searchTorrents.lastIndex) {
+                                HorizontalDivider(
+                                    color = scheme.outlineVariant.copy(alpha = 0.28f),
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            scope == Tbd.SearchScope.MOVIES || scope == Tbd.SearchScope.SERIES -> {
+                itemsIndexed(
+                    state.searchMedia,
+                    key = { _, item -> "m-${item.id}" },
+                ) { index, item ->
+                    MediaCard(
+                        item = item,
+                        onClick = { vm.openMediaDetail(item.kind, item.id) },
+                        modifier = Modifier.staggeredAppear(index),
+                    )
+                }
+            }
+
+            scope == Tbd.SearchScope.FORUMS -> item("forumResults") {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = scheme.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(28.dp)),
+                ) {
+                    Column {
+                        state.searchTopics.forEachIndexed { idx, topic ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        view.tickHaptic()
+                                        vm.openForumTopic(topic.topicId, topic.title)
+                                    }
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = topic.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (topic.meta.isNotBlank()) {
+                                    Text(
+                                        text = topic.meta,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = scheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (idx != state.searchTopics.lastIndex) {
+                                HorizontalDivider(
+                                    color = scheme.outlineVariant.copy(alpha = 0.28f),
+                                    modifier = Modifier.padding(horizontal = 18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            scope == Tbd.SearchScope.FAQ -> {
+                itemsIndexed(
+                    state.searchFaqs,
+                    key = { _, item -> "faq-${item.id}" },
+                ) { _, faq ->
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = scheme.surfaceContainerLowest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+                            .clickable {
+                                view.tickHaptic()
+                                runCatching { uri.openUri(faq.url) }
+                            },
+                    ) {
+                        Text(
+                            text = faq.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                            modifier = Modifier.padding(18.dp),
+                        )
+                    }
+                }
+            }
+
+            scope == Tbd.SearchScope.USERS -> {
+                itemsIndexed(
+                    state.searchUsers,
+                    key = { _, item -> "u-${item.id}" },
+                ) { _, user ->
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = scheme.surfaceContainerLowest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(26.dp))
+                            .clickable {
+                                view.tickHaptic()
+                                vm.openUser(user.id)
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(18.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = user.username,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.onSurface,
+                                )
+                                if (user.rank.isNotBlank() || user.details.isNotBlank()) {
+                                    Text(
+                                        text = listOf(user.rank, user.details)
+                                            .filter { it.isNotBlank() }
+                                            .distinct()
+                                            .joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 9. Pagination Row
+        if (scope != Tbd.SearchScope.FAQ && (state.page > 1 || state.hasNext)) {
+            item("pagination") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = {
+                            view.tickHaptic()
+                            vm.jumpToFirstPage()
+                        },
+                        enabled = state.page > 1 && !state.busy,
+                    ) { Text("First page") }
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        shape = TbdPillShape,
+                        color = scheme.secondaryContainer,
+                        contentColor = scheme.onSecondaryContainer,
+                    ) {
+                        Text(
+                            text = "Page ${state.page}",
+                            fontFamily = MonoFontFamily,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        onClick = {
+                            view.tickHaptic()
+                            vm.nextPage()
+                        },
+                        enabled = state.hasNext && !state.busy,
+                    ) { Text("Next") }
+                }
             }
         }
     }
@@ -610,9 +902,14 @@ private fun SearchFilterPanel(
             .fillMaxWidth()
             .heightIn(max = 420.dp)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Text(
+            text = "Filters",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
         val specials = when (scope) {
             Tbd.SearchScope.TORRENTS -> Tbd.TORRENT_SPECIALS
             Tbd.SearchScope.MOVIES -> Tbd.MOVIE_SPECIALS
@@ -659,21 +956,9 @@ private fun SearchFilterPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
-                    selected = freeleech,
-                    onClick = { freeleech = !freeleech },
-                    label = { Text("Freeleech") },
-                )
-                FilterChip(
-                    selected = internalOnly,
-                    onClick = { internalOnly = !internalOnly },
-                    label = { Text("Internal") },
-                )
-                FilterChip(
-                    selected = activeOnly,
-                    onClick = { activeOnly = !activeOnly },
-                    label = { Text("Active") },
-                )
+                FilterChip(selected = freeleech, onClick = { freeleech = !freeleech }, label = { Text("Freeleech") })
+                FilterChip(selected = internalOnly, onClick = { internalOnly = !internalOnly }, label = { Text("Internal") })
+                FilterChip(selected = activeOnly, onClick = { activeOnly = !activeOnly }, label = { Text("Active") })
             }
         }
 
@@ -681,11 +966,7 @@ private fun SearchFilterPanel(
             Text("Genre", style = MaterialTheme.typography.labelMedium)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
-                    FilterChip(
-                        selected = genre.isBlank(),
-                        onClick = { genre = "" },
-                        label = { Text("Any") },
-                    )
+                    FilterChip(selected = genre.isBlank(), onClick = { genre = "" }, label = { Text("Any") })
                 }
                 items(Tbd.MEDIA_GENRES) { item ->
                     FilterChip(
@@ -698,16 +979,11 @@ private fun SearchFilterPanel(
         }
 
         if (scope == Tbd.SearchScope.FORUMS) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(
-                    selected = deepSearch,
-                    onClick = { deepSearch = !deepSearch },
-                    label = { Text("Deep search") },
-                )
-            }
+            FilterChip(
+                selected = deepSearch,
+                onClick = { deepSearch = !deepSearch },
+                label = { Text("Deep search") },
+            )
             Text("Forum section", style = MaterialTheme.typography.labelMedium)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
@@ -727,15 +1003,14 @@ private fun SearchFilterPanel(
             }
         }
 
-        if (scope == Tbd.SearchScope.TORRENTS || scope == Tbd.SearchScope.MOVIES ||
-            scope == Tbd.SearchScope.SERIES
-        ) {
+        if (scope == Tbd.SearchScope.TORRENTS || scope == Tbd.SearchScope.MOVIES || scope == Tbd.SearchScope.SERIES) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = yearFrom,
                     onValueChange = { yearFrom = it.filter(Char::isDigit).take(4) },
                     label = { Text("Year from") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedTextField(
@@ -743,17 +1018,14 @@ private fun SearchFilterPanel(
                     onValueChange = { yearTo = it.filter(Char::isDigit).take(4) },
                     label = { Text("Year to") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(1f),
                 )
             }
             Text("Minimum rating", style = MaterialTheme.typography.labelMedium)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
-                    FilterChip(
-                        selected = minRating.isBlank(),
-                        onClick = { minRating = "" },
-                        label = { Text("Any") },
-                    )
+                    FilterChip(selected = minRating.isBlank(), onClick = { minRating = "" }, label = { Text("Any") })
                 }
                 items(listOf("5.5", "6", "6.5", "7", "7.5", "8", "8.5", "9")) { value ->
                     FilterChip(
@@ -765,26 +1037,18 @@ private fun SearchFilterPanel(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             OutlinedButton(
                 onClick = {
                     view.tickHaptic()
                     onApply(SearchFilters())
-                    special = ""
-                    categories = emptySet()
-                    sort = "time"
-                    freeleech = false
-                    internalOnly = false
-                    activeOnly = false
-                    yearFrom = ""
-                    yearTo = ""
-                    minRating = ""
-                    deepSearch = false
-                    forumSection = ""
-                    genre = ""
                 },
+                shape = TbdPillShape,
             ) { Text("Reset") }
-            androidx.compose.material3.Button(
+            Button(
                 onClick = {
                     view.confirmHaptic()
                     onApply(
@@ -811,8 +1075,13 @@ private fun SearchFilterPanel(
                         ),
                     )
                 },
+                shape = TbdPillShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                modifier = Modifier.weight(1f),
             ) { Text("Apply filters") }
         }
-        Spacer(Modifier.height(2.dp))
     }
 }

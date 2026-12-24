@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,6 +57,7 @@ import com.torrentbd.app.UiState
 @Composable
 fun VaultScreen(state: UiState, vm: MainViewModel) {
     val scheme = MaterialTheme.colorScheme
+    val sem = LocalSemanticColors.current
     val view = LocalView.current
 
     LaunchedEffect(Unit) {
@@ -66,6 +68,9 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
     val profile = state.profile
     val hnrCount = state.hnr?.items?.size ?: 0
     val savedCount = state.localDownloads.size
+    val uploadedStat = profile?.rows?.firstOrNull { it.first.contains("uploaded", ignoreCase = true) }?.second ?: "—"
+    val downloadedStat = profile?.rows?.firstOrNull { it.first.contains("downloaded", ignoreCase = true) }?.second ?: "—"
+    val ratioStat = profile?.rows?.firstOrNull { it.first.contains("ratio", ignoreCase = true) }?.second ?: "—"
 
     LazyColumn(
         modifier = Modifier
@@ -90,61 +95,106 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        // Scallop-framed Hero Profile Card
+        // Expressive Profile Hero Card matching VaultView.tsx
         item("heroProfile") {
-            Surface(
-                shape = RoundedCornerShape(32.dp),
-                color = scheme.primaryContainer,
-                contentColor = scheme.onPrimaryContainer,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(scheme.primaryContainer)
                     .clickable {
                         view.tickHaptic()
                         vm.openProfile()
                     },
             ) {
-                Row(
-                    modifier = Modifier.padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                OrganicShapeView(
+                    shape = OrganicShape.SOFT_BURST,
+                    color = scheme.primary.copy(alpha = 0.14f),
+                    modifier = Modifier
+                        .size(180.dp)
+                        .align(Alignment.TopEnd)
+                        .offset(x = 46.dp, y = (-42).dp),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    OrganicShapeView(
-                        shape = OrganicShape.SCALLOP,
-                        color = scheme.primary.copy(alpha = 0.22f),
-                        modifier = Modifier.size(74.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .background(scheme.surfaceContainerLowest),
-                            contentAlignment = Alignment.Center,
+                        OrganicShapeView(
+                            shape = OrganicShape.SCALLOP,
+                            color = scheme.primary.copy(alpha = 0.22f),
+                            modifier = Modifier.size(76.dp),
                         ) {
-                            ProfileAvatar(url = profile?.avatarUrl.orEmpty(), size = 50)
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.surfaceContainerLowest),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ProfileAvatar(url = profile?.avatarUrl.orEmpty(), size = 52)
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = profile?.rank?.ifBlank { "TorrentBD Member" } ?: "Account",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = profile?.username?.ifBlank { "Member" } ?: "Loading profile…",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = scheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = scheme.onPrimaryContainer,
+                        )
+                    }
+                    // 3-Column Uploaded / Downloaded / Ratio Mono Readout
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        listOf(
+                            "Uploaded" to uploadedStat,
+                            "Downloaded" to downloadedStat,
+                            "Ratio" to ratioStat,
+                        ).forEach { (label, value) ->
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onPrimaryContainer.copy(alpha = 0.72f),
+                                )
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontFamily = MonoFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = scheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = profile?.username?.ifBlank { "Member" } ?: "Loading profile…",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = profile?.rank?.ifBlank { "TorrentBD Account" } ?: "Tap to view full stats",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = scheme.onPrimaryContainer.copy(alpha = 0.8f),
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = scheme.onPrimaryContainer,
-                    )
                 }
             }
         }
@@ -163,8 +213,8 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                 VaultDivider()
                 VaultRow(
                     icon = Icons.Rounded.Shield,
-                    iconBg = if (hnrCount > 0) scheme.errorContainer else scheme.primaryContainer,
-                    iconTint = if (hnrCount > 0) scheme.onErrorContainer else scheme.onPrimaryContainer,
+                    iconBg = if (hnrCount > 0) sem.warningContainer else sem.successContainer,
+                    iconTint = if (hnrCount > 0) sem.onWarningContainer else sem.onSuccessContainer,
                     title = "H&R Shield",
                     subtitle = if (hnrCount == 0) "All clear — zero warnings" else "$hnrCount active warning(s)",
                     onClick = { vm.openHnr() },

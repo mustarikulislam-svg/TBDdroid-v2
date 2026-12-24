@@ -3,6 +3,7 @@ package com.torrentbd.app.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -127,19 +128,26 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
 
     LazyColumn(
         state = rememberScrollToTopListState(),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "hero") {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                        RoundedCornerShape(28.dp),
+                    )
                     .staggeredAppear(nextSlot()),
-                shape = TbdHeroShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                tonalElevation = 1.dp,
+                tonalElevation = 0.dp,
             ) {
                 Row(Modifier.fillMaxWidth().padding(14.dp)) {
                     if (detail.posterUrl.isNotBlank()) {
@@ -558,6 +566,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                     Text(
                         text = pair.second,
                         style = MaterialTheme.typography.labelSmall,
+                        fontFamily = MonoFontFamily,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -747,10 +756,17 @@ private fun DetailCard(
     content: @Composable () -> Unit,
 ) {
     Card(
-        modifier = Modifier.staggeredAppear(slot),
-        shape = TbdInnerShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                RoundedCornerShape(26.dp),
+            )
+            .staggeredAppear(slot),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -758,8 +774,8 @@ private fun DetailCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -768,9 +784,9 @@ private fun DetailCard(
                 Text(
                     text = title,
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 action?.invoke()
             }

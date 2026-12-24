@@ -51,20 +51,27 @@ fun CommunityScreen(state: UiState, vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "Community",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = scheme.onBackground,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Community",
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = scheme.onBackground,
+                )
+                Text(
+                    text = "Forums, bounty requests, and private mailbox in one calm space",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
             ExpressiveConnectedGroup(
                 options = options,
                 selected = section,
@@ -75,9 +82,9 @@ fun CommunityScreen(state: UiState, vm: MainViewModel) {
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (section) {
-                0 -> ForumsScreen(state, vm)
-                1 -> RequestsScreen(state, vm)
-                else -> MailboxScreen(state, vm)
+                0 -> ForumsScreen(state, vm, embedded = true)
+                1 -> RequestsScreen(state, vm, embedded = true)
+                else -> MailboxScreen(state, vm, embedded = true)
             }
         }
     }

@@ -85,7 +85,7 @@ jobs:
           if [ -z "${VERSION:-}" ] && [ -f "package.json" ]; then
             VERSION="$(node -p "require('./package.json').version")"
           fi
-          VERSION="${VERSION:-1.0.3}"
+          VERSION="${VERSION:-1.0.4}"
           if [[ "${GITHUB_REF_NAME}" == v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           fi

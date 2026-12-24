@@ -131,14 +131,12 @@ import com.torrentbd.app.ui.BonusHistoryScreen
 import com.torrentbd.app.ui.BookmarksScreen
 import com.torrentbd.app.ui.BrowseScreen
 import com.torrentbd.app.ui.DownloadHistoryScreen
-import com.torrentbd.app.ui.ExclusivesScreen
 import com.torrentbd.app.ui.ForumBoardScreen
 import com.torrentbd.app.ui.ForumTopicScreen
 import com.torrentbd.app.ui.ForumsScreen
 import com.torrentbd.app.ui.FeaturedScreen
 import com.torrentbd.app.ui.FilmographyScreen
 import com.torrentbd.app.ui.HnrScreen
-import com.torrentbd.app.ui.HomeTorrentsScreen
 import com.torrentbd.app.ui.LoadingScreen
 import com.torrentbd.app.ui.LocalDataSaver
 import com.torrentbd.app.ui.LoginScreen

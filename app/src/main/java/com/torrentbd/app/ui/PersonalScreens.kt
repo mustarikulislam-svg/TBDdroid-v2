@@ -748,27 +748,32 @@ private fun NotificationCard(
 // ---------------------------------------------------------------- requests
 
 @Composable
-fun RequestsScreen(state: UiState, vm: MainViewModel) {
+fun RequestsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false) {
     var showCreate by remember { mutableStateOf(false) }
     LaunchedEffect(state.requestFormVersion) {
         if (state.requestFormVersion > 0) showCreate = false
     }
     Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Community requests",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            if (!embedded) {
+                Text(
+                    text = "Community requests",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             Button(
                 onClick = {
                     showCreate = true
                     vm.loadRequestFormOptions()
                 },
+                shape = TbdPillShape,
             ) { Text("New request") }
         }
         LazyRow(
@@ -799,13 +804,17 @@ fun RequestsScreen(state: UiState, vm: MainViewModel) {
             OutlinedTextField(
                 value = state.requestQuery,
                 onValueChange = vm::setRequestQuery,
-                placeholder = { Text("Request name") },
+                placeholder = { Text("Search requests…") },
                 singleLine = true,
+                shape = TbdPillShape,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { vm.loadRequests(reset = true) }),
                 modifier = Modifier.weight(1f),
             )
-            OutlinedButton(onClick = { vm.loadRequests(reset = true) }) { Text("Search") }
+            OutlinedButton(
+                onClick = { vm.loadRequests(reset = true) },
+                shape = TbdPillShape,
+            ) { Text("Search") }
         }
 
         if (state.requestCategories.isNotEmpty() || state.requestCategory.isNotBlank()) {
@@ -842,8 +851,13 @@ fun RequestsScreen(state: UiState, vm: MainViewModel) {
             else -> LazyColumn(
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = if (embedded) 112.dp else 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
                     Text(

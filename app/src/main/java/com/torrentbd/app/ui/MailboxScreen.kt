@@ -49,7 +49,7 @@ import com.torrentbd.app.UiState
  * retried automatically.
  */
 @Composable
-fun MailboxScreen(state: UiState, vm: MainViewModel) {
+fun MailboxScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false) {
     var mode by remember { mutableStateOf("list") }
     var activeThreadId by remember { mutableStateOf("") }
     var showDelete by remember { mutableStateOf(false) }
@@ -83,6 +83,7 @@ fun MailboxScreen(state: UiState, vm: MainViewModel) {
                 MailboxList(
                     state = state,
                     vm = vm,
+                    embedded = embedded,
                     onOpen = { id ->
                         activeThreadId = id
                         mode = "thread"
@@ -150,6 +151,7 @@ fun MailboxScreen(state: UiState, vm: MainViewModel) {
         else -> MailboxList(
             state = state,
             vm = vm,
+            embedded = embedded,
             onOpen = { id ->
                 activeThreadId = id
                 mode = "thread"
@@ -166,26 +168,31 @@ fun MailboxScreen(state: UiState, vm: MainViewModel) {
 private fun MailboxList(
     state: UiState,
     vm: MainViewModel,
+    embedded: Boolean = false,
     onOpen: (String) -> Unit,
     onCompose: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Mailbox",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            if (!embedded) {
+                Text(
+                    text = "Mailbox",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             IconButton(
                 onClick = { vm.loadMailbox(force = true) },
                 enabled = !state.mailboxLoading,
             ) {
                 if (state.mailboxLoading) {
-                    ExpressiveLoader(size = 18.dp)
+                    ExpressiveLoader(size = 18.dp, contained = false)
                 } else {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh mailbox")
                 }
@@ -193,19 +200,21 @@ private fun MailboxList(
             OutlinedButton(
                 onClick = onCompose,
                 enabled = !state.mailSending,
+                shape = TbdPillShape,
             ) { Text("Compose") }
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedTextField(
                 value = state.mailboxQuery,
                 onValueChange = vm::setMailboxQuery,
-                placeholder = { Text("Search messages") },
+                placeholder = { Text("Search messages…") },
                 singleLine = true,
+                shape = TbdPillShape,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { vm.searchMailbox() }),
                 modifier = Modifier.weight(1f),
@@ -213,6 +222,7 @@ private fun MailboxList(
             OutlinedButton(
                 onClick = { vm.searchMailbox() },
                 enabled = !state.mailboxLoading,
+                shape = TbdPillShape,
             ) { Text("Search") }
         }
 
@@ -241,8 +251,13 @@ private fun MailboxList(
             else -> LazyColumn(
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = if (embedded) 112.dp else 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
                     Text(
