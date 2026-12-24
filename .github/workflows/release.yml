@@ -1,0 +1,155 @@
+name: Signed GitHub Release
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify signing secrets are configured
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          missing=0
+          for var in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Missing required repository secret: $var"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+          echo "All required signing secrets verified."
+
+      - name: Setup Java 17 (used for Android/jarsigner signing)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Decode release keystore into runner temp directory
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/release-signing.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          # Ensure keystore is readable only by the runner process
+          chmod 600 "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+
+      - name: Determine release version
+        id: meta
+        shell: bash
+        run: |
+          if [ -f "app/build.gradle.kts" ]; then
+            VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          elif [ -f "package.json" ]; then
+            VERSION="$(node -p "require('./package.json').version")"
+          else
+            VERSION="1.0.0"
+          fi
+          if [[ "${GITHUB_REF_NAME}" == v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed Android release APK (when Gradle project exists)
+        if: hashFiles('app/build.gradle.kts') != ''
+        id: android_build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          chmod +x ./gradlew || true
+          ./gradlew assembleRelease --no-daemon --stacktrace \
+            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          RAW_APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          test -f "$RAW_APK"
+          SIGNED_APK="release-artifacts/TBD-Flow-${VERSION}.apk"
+          mkdir -p release-artifacts
+          cp "$RAW_APK" "$SIGNED_APK"
+          apksigner verify --print-certs "$SIGNED_APK" || true
+          sha256sum "$SIGNED_APK" > "${SIGNED_APK}.sha256"
+          echo "artifact=$SIGNED_APK" >> "$GITHUB_OUTPUT"
+
+      - name: Build & sign web release bundle (when Node project exists)
+        if: hashFiles('package.json') != '' && hashFiles('app/build.gradle.kts') == ''
+        id: web_build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          npm ci || npm install
+          npm run build
+          mkdir -p release-artifacts
+          ARCHIVE="release-artifacts/TBD-Flow-${VERSION}-web.jar"
+          jar --create --file "$ARCHIVE" -C dist .
+          jarsigner \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            "$ARCHIVE" \
+            "$KEY_ALIAS"
+          jarsigner -verify "$ARCHIVE"
+          sha256sum "$ARCHIVE" > "${ARCHIVE}.sha256"
+          echo "artifact=$ARCHIVE" >> "$GITHUB_OUTPUT"
+
+      - name: Publish signed GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "TBD Flow ${VERSION}" \
+              --notes "Signed automated release built from commit ${GITHUB_SHA}." \
+              --generate-notes
+          fi
+          gh release upload "$TAG" release-artifacts/* --clobber
+
+      - name: Upload signed artifact snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: tbd-flow-signed-${{ steps.meta.outputs.version }}
+          path: release-artifacts/*
+          if-no-files-found: error
+
+      - name: Shred temporary keystore file
+        if: always()
+        run: |
+          if [ -n "${KEYSTORE_PATH:-}" ] && [ -f "$KEYSTORE_PATH" ]; then
+            shred -u "$KEYSTORE_PATH" || rm -f "$KEYSTORE_PATH"
+          fi

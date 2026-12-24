@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "TBD Flow",
+  "description": "A Material 3 Expressive redesign of TBDdroid for TorrentBD featuring morphing shapes, contained loaders, spring transitions, and streamlined navigation.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
