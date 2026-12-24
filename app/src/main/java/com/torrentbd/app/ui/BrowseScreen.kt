@@ -163,7 +163,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                         .clickable {
                             view.tickHaptic()
                             val kind = if (scope == Tbd.SearchScope.SERIES) {
-                                Tbd.MediaKind.SERIES
+                                Tbd.MediaKind.TV
                             } else {
                                 Tbd.MediaKind.MOVIE
                             }
