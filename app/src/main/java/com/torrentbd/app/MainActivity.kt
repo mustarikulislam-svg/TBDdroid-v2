@@ -185,6 +185,7 @@ import com.torrentbd.app.ui.confirmHaptic
 import com.torrentbd.app.ui.detentHaptic
 import com.torrentbd.app.ui.rememberReducedMotion
 import com.torrentbd.app.ui.tickHaptic
+import com.torrentbd.app.ui.toggleHaptic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
