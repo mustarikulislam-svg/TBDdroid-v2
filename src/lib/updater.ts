@@ -1,7 +1,7 @@
 import type { GitHubRelease, ReleaseAsset } from '../types/tbd';
 
-export const APP_DEFAULT_VERSION = '1.0.0';
-export const DEFAULT_UPDATE_REPO = 'mustarikul/TBDdroid';
+export const APP_DEFAULT_VERSION = '1.0.1';
+export const DEFAULT_UPDATE_REPO = 'mustarikulislam-svg/TBDdroid-v2';
 
 export function normalizeVersion(raw: string): string {
   return raw.trim().replace(/^v/i, '');

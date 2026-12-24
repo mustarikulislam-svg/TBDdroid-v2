@@ -101,10 +101,14 @@ function loadState<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [settings, setSettings] = React.useState<AppSettings>(() => ({
-    ...DEFAULT_SETTINGS,
-    ...loadState<Partial<AppSettings>>('settings', {}),
-  }));
+  const [settings, setSettings] = React.useState<AppSettings>(() => {
+    const saved = loadState<Partial<AppSettings>>('settings', {});
+    const merged = { ...DEFAULT_SETTINGS, ...saved };
+    if (!merged.updateRepo || merged.updateRepo === 'mustarikul/TBDdroid') {
+      merged.updateRepo = DEFAULT_UPDATE_REPO;
+    }
+    return merged;
+  });
   const [activeTab, setActiveTab] = React.useState<NavTab>(settings.startTab);
   const [switching, setSwitching] = React.useState(false);
   const [vaultSection, setVaultSection] = React.useState<VaultSection>('overview');
