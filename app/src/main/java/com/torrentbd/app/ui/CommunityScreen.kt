@@ -1,5 +1,13 @@
 package com.torrentbd.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Mail
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,10 +34,14 @@ import androidx.compose.ui.unit.dp
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.UiState
 
-/** Unified Community Hub matching CommunityView.tsx: Forums | Requests | Mailbox in one sleek switcher. */
+/**
+ * Unified Community Hub matching CommunityView.tsx:
+ * Forums | Requests | Mailbox connected pill switcher with live badges and expressive spring transitions.
+ */
 @Composable
 fun CommunityScreen(state: UiState, vm: MainViewModel) {
     val scheme = MaterialTheme.colorScheme
+    val reduced = rememberReducedMotion()
     var section by remember { mutableIntStateOf(0) }
     var hideHeader by remember { mutableStateOf(false) }
 
@@ -42,11 +54,13 @@ fun CommunityScreen(state: UiState, vm: MainViewModel) {
         }
     }
 
-    val options = remember {
+    val openRequestsCount = state.requests.size
+    val unreadMailCount = state.mailboxThreads.count { it.unread }
+    val options = remember(openRequestsCount, unreadMailCount) {
         listOf(
             ConnectedOption(0, "Forums", Icons.Outlined.Forum),
-            ConnectedOption(1, "Requests", Icons.Outlined.PostAdd),
-            ConnectedOption(2, "Mailbox", Icons.Outlined.Mail),
+            ConnectedOption(1, "Requests", Icons.Outlined.PostAdd, badge = openRequestsCount),
+            ConnectedOption(2, "Mailbox", Icons.Outlined.MailOutline, badge = unreadMailCount),
         )
     }
 
@@ -54,7 +68,7 @@ fun CommunityScreen(state: UiState, vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background),
-        verticalArrangement = Arrangement.spacedBy(if (hideHeader) 0.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (hideHeader) 0.dp else 14.dp),
     ) {
         if (!hideHeader) {
             Column(
@@ -85,16 +99,34 @@ fun CommunityScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (section) {
-                0 -> ForumsScreen(state, vm, embedded = true)
-                1 -> RequestsScreen(state, vm, embedded = true)
-                else -> MailboxScreen(
-                    state = state,
-                    vm = vm,
-                    embedded = true,
-                    onSubViewChanged = { active -> hideHeader = active },
-                )
+        AnimatedContent(
+            targetState = section,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                if (reduced) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    val dir = if (targetState >= initialState) 1 else -1
+                    (slideInHorizontally(TbdMotion.standardSpatial()) { it / 8 * dir } +
+                        fadeIn(TbdMotion.effects()) +
+                        scaleIn(TbdMotion.standardSpatial(), initialScale = 0.98f)) togetherWith
+                        (slideOutHorizontally(TbdMotion.standardSpatial()) { -it / 10 * dir } +
+                            fadeOut(tween(120)))
+                }
+            },
+            label = "communitySection",
+        ) { target ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (target) {
+                    0 -> ForumsScreen(state, vm, embedded = true)
+                    1 -> RequestsScreen(state, vm, embedded = true)
+                    else -> MailboxScreen(
+                        state = state,
+                        vm = vm,
+                        embedded = true,
+                        onSubViewChanged = { active -> hideHeader = active },
+                    )
+                }
             }
         }
     }

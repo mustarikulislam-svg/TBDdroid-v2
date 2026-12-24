@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -91,10 +92,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Pixel-accurate Kotlin/Compose port of DiscoverView.tsx wired to 100% live TorrentBD data:
- *  - Display header + Archive tonal pill + circular Refresh
+ *  - Display header + Archive tonal pill + Bookmarks + circular Refresh
  *  - Full-bleed rounded-[32dp] Exclusives hero carousel with gradient scrim & pill-dot indicator
- *  - 2x2 Account Pulse strip with organic decorative watermarks (Ratio, Seedbonus, Swarm, H&R)
- *  - Connected Category button group, Sort pills, Toggle chips & zero-pill Torrent cards
+ *  - 2x2 Account Pulse strip with exact SVG organic watermarks (Ratio, Seedbonus, Swarm, H&R)
+ *  - Connected Category button group, Sort pills, Toggle chips, inline Bookmark toggles & thumbnails
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -106,8 +107,6 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
     val dataSaver = LocalDataSaver.current
     var gridMode by remember { mutableStateOf(true) }
 
-    // Initial loads are staggered in MainViewModel.enterApp() to prevent HTTP 503 storms.
-    // Only fetch here if the user opened Discover cold with nothing queued yet.
     LaunchedEffect(Unit) {
         delay(600)
         if (!state.exclusivesLoaded && !state.exclusivesLoading) vm.loadExclusives()
@@ -130,20 +129,24 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
         }
     }
 
-    // Pull live profile values for Account Pulse Strip (checks both rows and extra)
+    // Flexible matching across both rows and extra so real account stats always show cleanly
     val allProfileRows = remember(state.profile) {
         state.profile?.let { it.rows + it.extra }.orEmpty()
     }
     val ratioValue = remember(allProfileRows) {
-        findProfileRow(allProfileRows, "ratio") ?: "—"
+        findProfileStat(allProfileRows, listOf("ratio"), emptyList()) ?: "—"
     }
     val uploadedValue = remember(allProfileRows) {
-        findProfileRow(allProfileRows, "uploaded") ?: "Live account"
+        findProfileStat(
+            allProfileRows,
+            listOf("upload"),
+            listOf("speed", "uploads", "count", "last", "history"),
+        )?.let { "$it up" } ?: "Live account"
     }
-    val bonusValue = remember(state.seedbonusInfo, allProfileRows) {
+    val bonusValue = remember(state.seedbonusInfo, allProfileRows, ratioValue) {
         state.seedbonusInfo?.balance?.takeIf { it.isNotBlank() && it != ratioValue }
-            ?: findProfileRow(allProfileRows, "seedbonus")
-            ?: findProfileRow(allProfileRows, "bonus")
+            ?: findProfileStat(allProfileRows, listOf("seedbonus", "bonus"), listOf("rate", "hour"))
+                ?.takeIf { it != ratioValue }
             ?: "—"
     }
     val seeding = state.activityInfo?.seeding ?: state.profile?.activity?.seeding ?: 0
@@ -235,7 +238,10 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(scheme.surfaceContainerHigh)
+                            .background(
+                                if (state.bookmarkedIds.isNotEmpty()) scheme.primaryContainer
+                                else scheme.surfaceContainerHigh,
+                            )
                             .clickable {
                                 view.tickHaptic()
                                 vm.openBookmarks()
@@ -245,7 +251,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         Icon(
                             imageVector = Icons.Outlined.BookmarkBorder,
                             contentDescription = "Bookmarks",
-                            tint = scheme.onSurface,
+                            tint = if (state.bookmarkedIds.isNotEmpty()) scheme.primary else scheme.onSurface,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -259,6 +265,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                                 vm.loadExclusives(force = true)
                                 vm.loadHomeTorrents(reset = true, keepContent = true)
                                 vm.loadProfile(force = true)
+                                vm.loadBookmarks(force = true)
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -361,12 +368,12 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        // 3. 2x2 Account Pulse Strip
+        // 3. 2x2 Account Pulse Strip (exact MaterialShapes.tsx SVG watermarks)
         item("pulse") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     PulseStatCard(
                         label = "Ratio",
@@ -375,7 +382,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         shape = OrganicShape.SOFT_BURST,
                         containerColor = scheme.primaryContainer,
                         contentColor = scheme.onPrimaryContainer,
-                        watermarkColor = scheme.primary.copy(alpha = 0.16f),
+                        watermarkColor = scheme.primary.copy(alpha = 0.25f),
                         onClick = {
                             view.tickHaptic()
                             vm.openProfile()
@@ -389,7 +396,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         shape = OrganicShape.COOKIE_7,
                         containerColor = scheme.tertiaryContainer,
                         contentColor = scheme.onTertiaryContainer,
-                        watermarkColor = scheme.tertiary.copy(alpha = 0.16f),
+                        watermarkColor = scheme.tertiary.copy(alpha = 0.25f),
                         onClick = {
                             view.tickHaptic()
                             vm.openSeedbonus()
@@ -399,7 +406,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     PulseStatCard(
                         label = "Swarm",
@@ -408,7 +415,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         shape = OrganicShape.CLOVER,
                         containerColor = scheme.secondaryContainer,
                         contentColor = scheme.onSecondaryContainer,
-                        watermarkColor = scheme.secondary.copy(alpha = 0.16f),
+                        watermarkColor = scheme.secondary.copy(alpha = 0.25f),
                         onClick = {
                             view.tickHaptic()
                             vm.openActivity()
@@ -422,7 +429,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         shape = OrganicShape.SCALLOP,
                         containerColor = if (hnrCount > 0) sem.warningContainer else sem.successContainer,
                         contentColor = if (hnrCount > 0) sem.onWarningContainer else sem.onSuccessContainer,
-                        watermarkColor = if (hnrCount > 0) sem.warning.copy(alpha = 0.22f) else sem.success.copy(alpha = 0.22f),
+                        watermarkColor = if (hnrCount > 0) sem.warning.copy(alpha = 0.25f) else sem.success.copy(alpha = 0.25f),
                         onClick = {
                             view.tickHaptic()
                             vm.openHnr()
@@ -451,7 +458,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         modifier = Modifier
                             .clip(TbdPillShape)
                             .background(scheme.surfaceContainer)
-                            .padding(3.dp),
+                            .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Box(
@@ -469,7 +476,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                                 imageVector = Icons.Outlined.GridView,
                                 contentDescription = "Grid view",
                                 tint = if (gridMode) scheme.primary else scheme.onSurfaceVariant,
-                                modifier = Modifier.size(17.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                         Box(
@@ -487,7 +494,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                                 imageVector = Icons.Outlined.ViewAgenda,
                                 contentDescription = "List view",
                                 tint = if (!gridMode) scheme.primary else scheme.onSurfaceVariant,
-                                modifier = Modifier.size(17.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
@@ -501,7 +508,6 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         if (cat.isEmpty()) {
                             vm.clearHomeFilters()
                         } else {
-                            // Select single category cleanly
                             vm.setHomeCategory("")
                             vm.setHomeCategory(cat)
                         }
@@ -528,13 +534,13 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                                     view.tickHaptic()
                                     vm.setHomeFilter(filter)
                                 }
-                                .padding(horizontal = 14.dp),
+                                .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = if (active) scheme.surface else scheme.onSurfaceVariant,
                             )
                         }
@@ -570,7 +576,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        // 5. Feed Content (clean zero-pill expressive cards!)
+        // 5. Feed Content
         if (state.homeLoading && state.homeTorrents.isEmpty()) {
             item("feedLoading") {
                 Box(
@@ -592,8 +598,20 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                     Column(
                         modifier = Modifier.padding(28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        OrganicShapeView(
+                            shape = OrganicShape.COOKIE_7,
+                            color = scheme.primaryContainer,
+                            modifier = Modifier.size(64.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                         Text(
                             "No releases match these filters",
                             style = MaterialTheme.typography.titleMedium,
@@ -614,10 +632,16 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
             }
         } else if (gridMode) {
             items(state.homeTorrents, key = { "g-${it.id}" }) { torrent ->
+                val resolvedPoster = torrent.posterUrl.ifBlank { state.posterCache[torrent.id].orEmpty() }
+                val isBookmarked = torrent.id in state.bookmarkedIds
                 DiscoverTorrentCard(
                     torrent = torrent,
+                    posterUrl = resolvedPoster,
+                    bookmarked = isBookmarked,
+                    bookmarkBusy = state.actionBusy == "bookmark:${torrent.id}",
                     downloading = state.downloadingId == torrent.id,
                     onOpen = { vm.openTorrent(torrent.id) },
+                    onToggleBookmark = { vm.toggleTorrentBookmark(torrent.id, !isBookmarked) },
                     onDownload = { vm.download(torrent.id, torrent.title) },
                 )
             }
@@ -628,14 +652,20 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                     color = scheme.surfaceContainerLowest,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(28.dp)),
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.30f), RoundedCornerShape(28.dp)),
                 ) {
                     Column {
                         state.homeTorrents.forEachIndexed { idx, torrent ->
+                            val resolvedPoster = torrent.posterUrl.ifBlank { state.posterCache[torrent.id].orEmpty() }
+                            val isBookmarked = torrent.id in state.bookmarkedIds
                             DiscoverTorrentListRow(
                                 torrent = torrent,
+                                posterUrl = resolvedPoster,
+                                bookmarked = isBookmarked,
+                                bookmarkBusy = state.actionBusy == "bookmark:${torrent.id}",
                                 downloading = state.downloadingId == torrent.id,
                                 onOpen = { vm.openTorrent(torrent.id) },
+                                onToggleBookmark = { vm.toggleTorrentBookmark(torrent.id, !isBookmarked) },
                                 onDownload = { vm.download(torrent.id, torrent.title) },
                             )
                             if (idx != state.homeTorrents.lastIndex) {
@@ -694,6 +724,11 @@ private fun ExclusiveHeroCard(
             .background(scheme.surfaceContainer)
             .clickable(onClick = onOpen),
     ) {
+        ExpressiveCategoryPoster(
+            category = "Exclusive",
+            seedKey = item.id.ifBlank { item.title },
+            modifier = Modifier.fillMaxSize(),
+        )
         if (!dataSaver && item.posterUrl.isNotBlank()) {
             val context = LocalContext.current
             AsyncImage(
@@ -707,31 +742,29 @@ private fun ExclusiveHeroCard(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        // Smooth dark gradient scrim for crisp readable text over full-bleed artwork
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = 0.10f),
-                        0.45f to Color.Black.copy(alpha = 0.25f),
-                        1f to Color.Black.copy(alpha = 0.88f),
+                        0.45f to Color.Black.copy(alpha = 0.35f),
+                        1f to Color.Black.copy(alpha = 0.85f),
                     ),
                 ),
         )
 
-        // Subtle translucent carousel step buttons top-right
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(14.dp),
+                .padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.42f))
+                    .background(Color.Black.copy(alpha = 0.40f))
                     .clickable(onClick = onPrev),
                 contentAlignment = Alignment.Center,
             ) {
@@ -739,14 +772,14 @@ private fun ExclusiveHeroCard(
                     imageVector = Icons.Outlined.ChevronLeft,
                     contentDescription = "Previous",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.42f))
+                    .background(Color.Black.copy(alpha = 0.40f))
                     .clickable(onClick = onNext),
                 contentAlignment = Alignment.Center,
             ) {
@@ -754,29 +787,28 @@ private fun ExclusiveHeroCard(
                     imageVector = Icons.Outlined.ChevronRight,
                     contentDescription = "Next",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
 
-        // Bottom content overlay (matches DiscoverView.tsx exactly)
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 text = "EXCLUSIVE · ${item.size}",
                 style = MaterialTheme.typography.labelMedium,
                 color = Color(0xFFFFD49E),
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
             )
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -784,7 +816,7 @@ private fun ExclusiveHeroCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -796,12 +828,12 @@ private fun ExclusiveHeroCard(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(
                         text = "Open release",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                     )
                     Icon(
@@ -830,7 +862,7 @@ private fun PulseStatCard(
 ) {
     Box(
         modifier = modifier
-            .height(112.dp)
+            .height(114.dp)
             .clip(RoundedCornerShape(26.dp))
             .background(containerColor)
             .clickable(onClick = onClick)
@@ -840,9 +872,9 @@ private fun PulseStatCard(
             shape = shape,
             color = watermarkColor,
             modifier = Modifier
-                .size(86.dp)
+                .size(96.dp)
                 .align(Alignment.BottomEnd)
-                .offset(x = 24.dp, y = 26.dp),
+                .offset(x = 20.dp, y = 20.dp),
         )
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -851,13 +883,15 @@ private fun PulseStatCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = contentColor.copy(alpha = 0.8f),
+                fontWeight = FontWeight.Medium,
+                color = contentColor.copy(alpha = 0.80f),
                 maxLines = 1,
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
+                fontFamily = MonoFontFamily,
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -865,7 +899,7 @@ private fun PulseStatCard(
             Text(
                 text = meta,
                 style = MaterialTheme.typography.labelSmall,
-                color = contentColor.copy(alpha = 0.72f),
+                color = contentColor.copy(alpha = 0.75f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -884,12 +918,12 @@ private fun ExpressiveFilterToggle(
     val view = LocalView.current
     Row(
         modifier = Modifier
-            .height(34.dp)
+            .height(32.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (active) scheme.tertiary else Color.Transparent)
             .then(
                 if (active) Modifier
-                else Modifier.border(1.dp, scheme.outlineVariant, RoundedCornerShape(12.dp)),
+                else Modifier.border(1.dp, scheme.outlineVariant.copy(alpha = 0.70f), RoundedCornerShape(12.dp)),
             )
             .clickable {
                 view.toggleHaptic()
@@ -908,7 +942,7 @@ private fun ExpressiveFilterToggle(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             color = if (active) scheme.onTertiary else scheme.onSurfaceVariant,
         )
     }
@@ -917,8 +951,12 @@ private fun ExpressiveFilterToggle(
 @Composable
 private fun DiscoverTorrentCard(
     torrent: Torrent,
+    posterUrl: String,
+    bookmarked: Boolean,
+    bookmarkBusy: Boolean,
     downloading: Boolean,
     onOpen: () -> Unit,
+    onToggleBookmark: () -> Unit,
     onDownload: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -929,14 +967,13 @@ private fun DiscoverTorrentCard(
         color = scheme.surfaceContainerLowest,
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.30f), RoundedCornerShape(28.dp))
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(28.dp))
             .clickable {
                 view.tickHaptic()
                 onOpen()
             },
     ) {
         Column {
-            // Real release artwork with expressive category placeholder fallback
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -948,11 +985,11 @@ private fun DiscoverTorrentCard(
                     seedKey = torrent.id.ifBlank { torrent.title },
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (torrent.posterUrl.isNotBlank() && !LocalDataSaver.current) {
+                if (posterUrl.isNotBlank() && !LocalDataSaver.current) {
                     val context = LocalContext.current
                     AsyncImage(
                         model = ImageRequest.Builder(context)
-                            .data(torrent.posterUrl)
+                            .data(posterUrl)
                             .crossfade(true)
                             .build(),
                         imageLoader = TbdImages.loader(context),
@@ -974,7 +1011,7 @@ private fun DiscoverTorrentCard(
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (torrent.freeleech) scheme.tertiary else scheme.primary,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -986,7 +1023,7 @@ private fun DiscoverTorrentCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.28f))
+                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.30f))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -995,48 +1032,82 @@ private fun DiscoverTorrentCard(
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
                     ) {
                         Text(
                             text = torrent.size,
                             style = MaterialTheme.typography.labelMedium,
                             fontFamily = MonoFontFamily,
                             color = scheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                         Text("·", color = scheme.onSurfaceVariant.copy(alpha = 0.5f))
                         Text(
                             text = "${torrent.seeders} S",
                             style = MaterialTheme.typography.labelMedium,
                             fontFamily = MonoFontFamily,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = sem.success,
+                            maxLines = 1,
                         )
                         Text(
                             text = "/ ${torrent.leechers} L",
                             style = MaterialTheme.typography.labelMedium,
                             fontFamily = MonoFontFamily,
                             color = scheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(scheme.primary)
-                            .clickable(enabled = !downloading) {
-                                view.confirmHaptic()
-                                onDownload()
-                            },
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (downloading) {
-                            ExpressiveLoader(size = 18.dp, color = scheme.onPrimary, contained = false)
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.Download,
-                                contentDescription = "Download",
-                                tint = scheme.onPrimary,
-                                modifier = Modifier.size(18.dp),
-                            )
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (bookmarked) scheme.primaryContainer
+                                    else scheme.surfaceContainer,
+                                )
+                                .clickable(enabled = !bookmarkBusy) {
+                                    view.toggleHaptic()
+                                    onToggleBookmark()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (bookmarkBusy) {
+                                ExpressiveLoader(size = 16.dp, contained = false)
+                            } else {
+                                Icon(
+                                    imageVector = if (bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
+                                    contentDescription = if (bookmarked) "Remove bookmark" else "Bookmark",
+                                    tint = if (bookmarked) scheme.primary else scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(scheme.primary)
+                                .clickable(enabled = !downloading) {
+                                    view.confirmHaptic()
+                                    onDownload()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (downloading) {
+                                ExpressiveLoader(size = 16.dp, color = scheme.onPrimary, contained = false)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Download,
+                                    contentDescription = "Download",
+                                    tint = scheme.onPrimary,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1048,8 +1119,12 @@ private fun DiscoverTorrentCard(
 @Composable
 private fun DiscoverTorrentListRow(
     torrent: Torrent,
+    posterUrl: String,
+    bookmarked: Boolean,
+    bookmarkBusy: Boolean,
     downloading: Boolean,
     onOpen: () -> Unit,
+    onToggleBookmark: () -> Unit,
     onDownload: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1067,7 +1142,7 @@ private fun DiscoverTorrentListRow(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 72.dp, height = 56.dp)
+                .size(width = 76.dp, height = 56.dp)
                 .clip(RoundedCornerShape(16.dp)),
         ) {
             ExpressiveCategoryPoster(
@@ -1076,11 +1151,11 @@ private fun DiscoverTorrentListRow(
                 compact = true,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (torrent.posterUrl.isNotBlank() && !LocalDataSaver.current) {
+            if (posterUrl.isNotBlank() && !LocalDataSaver.current) {
                 val context = LocalContext.current
                 AsyncImage(
                     model = ImageRequest.Builder(context)
-                        .data(torrent.posterUrl)
+                        .data(posterUrl)
                         .crossfade(true)
                         .build(),
                     imageLoader = TbdImages.loader(context),
@@ -1092,7 +1167,7 @@ private fun DiscoverTorrentListRow(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 text = buildString {
@@ -1102,7 +1177,7 @@ private fun DiscoverTorrentListRow(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (torrent.freeleech) scheme.tertiary else scheme.primary,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1111,7 +1186,7 @@ private fun DiscoverTorrentListRow(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = scheme.onSurface,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -1120,28 +1195,60 @@ private fun DiscoverTorrentListRow(
                 fontFamily = MonoFontFamily,
                 fontSize = 11.sp,
                 color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(scheme.primaryContainer)
-                .clickable(enabled = !downloading) {
-                    view.confirmHaptic()
-                    onDownload()
-                },
-            contentAlignment = Alignment.Center,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (downloading) {
-                ExpressiveLoader(size = 18.dp, color = scheme.onPrimaryContainer, contained = false)
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.Download,
-                    contentDescription = "Download",
-                    tint = scheme.onPrimaryContainer,
-                    modifier = Modifier.size(18.dp),
-                )
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (bookmarked) scheme.primaryContainer
+                        else scheme.surfaceContainer,
+                    )
+                    .clickable(enabled = !bookmarkBusy) {
+                        view.toggleHaptic()
+                        onToggleBookmark()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (bookmarkBusy) {
+                    ExpressiveLoader(size = 15.dp, contained = false)
+                } else {
+                    Icon(
+                        imageVector = if (bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
+                        contentDescription = if (bookmarked) "Remove bookmark" else "Bookmark",
+                        tint = if (bookmarked) scheme.primary else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(scheme.primary)
+                    .clickable(enabled = !downloading) {
+                        view.confirmHaptic()
+                        onDownload()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (downloading) {
+                    ExpressiveLoader(size = 15.dp, color = scheme.onPrimary, contained = false)
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Download,
+                        contentDescription = "Download",
+                        tint = scheme.onPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -1232,7 +1339,15 @@ fun ExpressiveCategoryPoster(
     }
 }
 
-private fun findProfileRow(rows: List<Pair<String, String>>?, keyword: String): String? {
-    if (rows == null) return null
-    return rows.firstOrNull { (k, _) -> k.contains(keyword, ignoreCase = true) }?.second?.takeIf { it.isNotBlank() }
+private fun findProfileStat(
+    rows: List<Pair<String, String>>,
+    includeAny: List<String>,
+    excludeAny: List<String>,
+): String? {
+    return rows.firstOrNull { (k, v) ->
+        val kl = k.lowercase()
+        v.isNotBlank() &&
+            includeAny.any { kl.contains(it) } &&
+            excludeAny.none { kl.contains(it) }
+    }?.second
 }

@@ -2186,7 +2186,29 @@ object TbdParser {
         val primary = parseAccountRoot(content, expectedUserId)
         val hasProfile = primary.username.isNotEmpty() || primary.rows.isNotEmpty() ||
             primary.extra.isNotEmpty()
-        return if (hasProfile) primary else parseAccountRoot(doc, expectedUserId)
+        if (!hasProfile) return parseAccountRoot(doc, expectedUserId)
+        // If viewing own profile, merge any missing Uploaded/Downloaded/Ratio/Seedbonus rows
+        // from the sidebar quick card (#left-block) without overwriting main content values.
+        if (expectedUserId.isBlank()) {
+            val fallback = parseAccountRoot(doc, expectedUserId)
+            val existingRowKeys = primary.rows.map { it.first.lowercase() }.toSet()
+            val mergedRows = primary.rows + fallback.rows.filter { (k, _) ->
+                k.lowercase() !in existingRowKeys
+            }
+            val existingExtraKeys = primary.extra.map { it.first.lowercase() }.toSet()
+            val mergedExtra = primary.extra + fallback.extra.filter { (k, _) ->
+                k.lowercase() !in existingExtraKeys
+            }
+            return primary.copy(
+                username = primary.username.ifBlank { fallback.username },
+                rank = primary.rank.ifBlank { fallback.rank },
+                avatarUrl = primary.avatarUrl.ifBlank { fallback.avatarUrl },
+                rows = mergedRows,
+                extra = mergedExtra,
+                userId = primary.userId.ifBlank { fallback.userId },
+            )
+        }
+        return primary
     }
 
     private fun parseAccountRoot(root: Document, expectedUserId: String): UserProfile {
@@ -3797,21 +3819,10 @@ object TbdParser {
 
     /** Extracts a real thumbnail/poster URL from a torrent row, ignoring category/badge icons. */
     private fun extractPosterUrl(row: Element): String {
-        val candidates = row.select("img.pposter, img.t-thumb, img.torrent-thumb, img.poster, img")
-        for (img in candidates) {
-            val cls = img.className().lowercase()
-            if (cls.contains("cat-pic") || cls.contains("flag") || cls.contains("smiley") || cls.contains("emoji")) {
-                continue
-            }
-            val raw = sequenceOf(
-                img.attr("data-src-og"),
-                img.attr("data-src"),
-                img.attr("data-original"),
-                img.attr("src"),
-            ).map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
-            if (raw.isEmpty()) continue
+        fun isBadImage(raw: String): Boolean {
+            if (raw.isBlank()) return true
             val lower = raw.lowercase()
-            if (lower.startsWith("data:") ||
+            return lower.startsWith("data:") ||
                 lower.contains("transparent-sq") ||
                 lower.contains("spacer") ||
                 lower.contains("blank.") ||
@@ -3829,12 +3840,58 @@ object TbdParser {
                 lower.contains("star.") ||
                 lower.contains("new.gif") ||
                 lower.contains("hot.gif") ||
-                lower.contains("sprite")
-            ) continue
+                lower.contains("sprite") ||
+                lower.endsWith(".svg")
+        }
+
+        val candidates = row.select("img.pposter, img.t-thumb, img.torrent-thumb, img.poster, img.preview, img")
+        for (img in candidates) {
+            val cls = img.className().lowercase()
+            if (cls.contains("cat-pic") || cls.contains("flag") || cls.contains("smiley") || cls.contains("emoji")) {
+                continue
+            }
+            val raw = sequenceOf(
+                img.attr("data-src-og"),
+                img.attr("data-src"),
+                img.attr("data-original"),
+                img.attr("data-thumb"),
+                img.attr("data-poster"),
+                img.attr("data-img"),
+                img.attr("data-preview"),
+                img.attr("data-bg"),
+                img.attr("src"),
+            ).map { it.trim() }.firstOrNull { !isBadImage(it) }.orEmpty()
+            if (raw.isEmpty()) continue
             val w = img.attr("width").filter { it.isDigit() }.toIntOrNull()
             val h = img.attr("height").filter { it.isDigit() }.toIntOrNull()
             if ((w != null && w in 1..28) || (h != null && h in 1..28)) continue
             return Tbd.absoluteUrl(raw)
+        }
+
+        // Fallback: data-poster / data-thumb / data-img / data-tooltip / inline background-image
+        val bgRegex = Regex("url\\(['\"]?([^'\")]+)['\"]?\\)", RegexOption.IGNORE_CASE)
+        val imgTagRegex = Regex("src=['\"]?([^'\"\\s>]+\\.(?:jpg|jpeg|png|webp|avif)[^'\"\\s>]*)['\"]?", RegexOption.IGNORE_CASE)
+        for (el in row.select("[data-poster], [data-thumb], [data-img], [data-preview], [data-bg], [style*='background'], [data-tooltip], [onmouseover]")) {
+            val direct = sequenceOf(
+                el.attr("data-poster"),
+                el.attr("data-thumb"),
+                el.attr("data-img"),
+                el.attr("data-preview"),
+                el.attr("data-bg"),
+            ).map { it.trim() }.firstOrNull { !isBadImage(it) }.orEmpty()
+            if (direct.isNotEmpty()) return Tbd.absoluteUrl(direct)
+
+            val style = el.attr("style")
+            if (style.isNotBlank()) {
+                val match = bgRegex.find(style)?.groupValues?.get(1)?.trim().orEmpty()
+                if (!isBadImage(match)) return Tbd.absoluteUrl(match)
+            }
+
+            val hover = el.attr("data-tooltip") + " " + el.attr("onmouseover")
+            if (hover.isNotBlank()) {
+                val match = imgTagRegex.find(hover)?.groupValues?.get(1)?.trim().orEmpty()
+                if (!isBadImage(match)) return Tbd.absoluteUrl(match)
+            }
         }
         return ""
     }

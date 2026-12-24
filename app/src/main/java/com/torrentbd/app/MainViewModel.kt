@@ -178,6 +178,8 @@ data class UiState(
 
     // personal shelf
     val bookmarks: BookmarksPage? = null,
+    val bookmarkedIds: Set<String> = emptySet(),
+    val posterCache: Map<String, String> = emptyMap(),
     val bookmarksLoading: Boolean = false,
     val downloadHistory: List<DownloadHistoryItem> = emptyList(),
     val downloadHistoryPage: Int = 1,
@@ -463,6 +465,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else if (state.homeTorrents.isEmpty()) loadHomeTorrents(reset = true)
             delay(320)
             refreshUnreadCount()
+            delay(380)
+            if (state.bookmarks == null && !state.bookmarksLoading) loadBookmarks()
             delay(400)
             if (start == 3 && state.hnr == null) loadHnr()
             maybeCheckUpdate()
@@ -658,8 +662,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { session.exclusives() }
                 .onSuccess { items ->
+                    val harvested = items.mapNotNull { ex ->
+                        if (ex.id.isNotBlank() && ex.posterUrl.isNotBlank()) ex.id to ex.posterUrl else null
+                    }.toMap()
                     state = state.copy(
                         exclusives = items,
+                        posterCache = if (harvested.isEmpty()) state.posterCache else state.posterCache + harvested,
                         exclusivesLoading = false,
                         exclusivesLoaded = true,
                     )
@@ -779,10 +787,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (token != homeToken) return@launch
             outcome
                 .onSuccess { result ->
+                    val harvested = result.items.mapNotNull { t ->
+                        if (t.id.isNotBlank() && t.posterUrl.isNotBlank()) t.id to t.posterUrl else null
+                    }.toMap()
                     state = state.copy(
                         homeLoading = false,
                         homeTorrents = if (reset) result.items
                         else (state.homeTorrents + result.items).distinctBy { it.id },
+                        posterCache = if (harvested.isEmpty()) state.posterCache else state.posterCache + harvested,
                         homePage = result.page,
                         homeHasNext = result.hasNext,
                         homeLoaded = true,
@@ -1083,8 +1095,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { result ->
                     if (state.torrentDetailId != id) return@onSuccess
                     val detail = result.value
+                    val updatedPosters = if (id.isNotBlank() && detail.posterUrl.isNotBlank()) {
+                        state.posterCache + (id to detail.posterUrl)
+                    } else state.posterCache
+                    val updatedBookmarked = if (detail.action.bookmarked) {
+                        state.bookmarkedIds + id
+                    } else {
+                        state.bookmarkedIds - id
+                    }
                     state = state.copy(
                         torrentDetail = detail,
+                        posterCache = updatedPosters,
+                        bookmarkedIds = updatedBookmarked,
                         torrentDetailLoading = false,
                         torrentDetailOffline = result.offline,
                         cacheSize = computeCacheSize(),
@@ -1652,8 +1674,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { session.bookmarks() }
                 .onSuccess { result ->
+                    val bmIds = result.value.torrents.mapNotNull { it.id.takeIf(String::isNotBlank) }.toSet()
+                    val harvested = result.value.torrents.mapNotNull { t ->
+                        if (t.id.isNotBlank() && t.posterUrl.isNotBlank()) t.id to t.posterUrl else null
+                    }.toMap()
                     state = state.copy(
                         bookmarks = result.value,
+                        bookmarkedIds = bmIds,
+                        posterCache = if (harvested.isEmpty()) state.posterCache else state.posterCache + harvested,
                         bookmarksLoading = false,
                         bookmarksOffline = result.offline,
                         cacheSize = computeCacheSize(),
@@ -1852,6 +1880,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                     BackgroundRefresh.baseline(getApplication(), unread)
                 }
+        }
+    }
+
+    fun markNotificationRead(id: String) {
+        if (id.isBlank()) return
+        val wasUnread = state.notifications.any { it.id == id && it.unread }
+        if (!wasUnread) return
+        val updated = state.notifications.map { if (it.id == id) it.copy(unread = false) else it }
+        state = state.copy(
+            notifications = updated,
+            unreadCount = maxOf(0, state.unreadCount - 1),
+        )
+        viewModelScope.launch {
+            runCatching { session.markNotificationsRead(listOf(id)) }
         }
     }
 
@@ -2469,7 +2511,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 torrentDetail = state.torrentDetail?.takeIf { it.id == id }?.let { detail ->
                     detail.copy(action = detail.action.copy(bookmarked = add))
                 },
+                bookmarkedIds = if (add) state.bookmarkedIds + id else state.bookmarkedIds - id,
                 bookmarks = null,
+                info = if (add) "Added to bookmarks" else "Removed from bookmarks",
             )
         }
     }

@@ -174,8 +174,9 @@ fun BookmarksScreen(state: UiState, vm: MainViewModel) {
                 }
             } else {
                 itemsIndexed(page.torrents, key = { _, torrent -> "bt-${torrent.id}" }) { index, torrent ->
+                    val resolvedPoster = torrent.posterUrl.ifBlank { state.posterCache[torrent.id].orEmpty() }
                     TorrentResultCard(
-                        torrent = torrent,
+                        torrent = if (resolvedPoster != torrent.posterUrl) torrent.copy(posterUrl = resolvedPoster) else torrent,
                         enabled = !state.busy,
                         onClick = { vm.openTorrent(torrent.id) },
                         onDownload = { vm.download(torrent.id, torrent.title) },
@@ -599,13 +600,19 @@ private fun ActivityTorrentRow(torrent: ActivityTorrent, vm: MainViewModel) {
 
 @Composable
 fun NotificationsScreen(state: UiState, vm: MainViewModel) {
+    val scheme = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(scheme.background),
+    ) {
         OutlinedTextField(
             value = state.notificationsQuery,
             onValueChange = vm::setNotificationsQuery,
             placeholder = { Text("Search notifications") },
             singleLine = true,
+            shape = TbdPillShape,
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.notificationsQuery.isNotBlank()) {
@@ -619,27 +626,32 @@ fun NotificationsScreen(state: UiState, vm: MainViewModel) {
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { vm.loadNotifications() }),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = if (state.unreadCount > 0) "${state.unreadCount} unread" else "All caught up",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
             if (state.notificationsLoading) {
-                ExpressiveLoader(size = 18.dp)
+                ExpressiveLoader(size = 18.dp, contained = false)
             } else {
                 TextButton(
                     onClick = vm::markAllNotificationsRead,
                     enabled = state.unreadCount > 0 && !state.notificationsMarking,
+                    shape = TbdPillShape,
                 ) {
-                    Text(if (state.notificationsMarking) "Marking…" else "Mark all read")
+                    Text(
+                        text = if (state.notificationsMarking) "Marking…" else "Mark all read",
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (state.unreadCount > 0) scheme.primary else scheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -654,8 +666,8 @@ fun NotificationsScreen(state: UiState, vm: MainViewModel) {
             else -> LazyColumn(
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 itemsIndexed(
                     state.notifications,
@@ -665,6 +677,9 @@ fun NotificationsScreen(state: UiState, vm: MainViewModel) {
                         item = item,
                         modifier = Modifier.staggeredAppear(index),
                         onClick = {
+                            if (item.unread && item.id.isNotBlank()) {
+                                vm.markNotificationRead(item.id)
+                            }
                             val url = item.url
                             when {
                                 url.contains("action=viewtopic", true) &&
@@ -696,51 +711,61 @@ private fun NotificationCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Card(
-        modifier
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+        color = if (item.unread) scheme.primaryContainer.copy(alpha = 0.50f) else scheme.surfaceContainer,
+        modifier = modifier
             .fillMaxWidth()
             .bouncyClickable(onClick = onClick),
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.Top,
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
                     if (item.unread) {
                         Box(
                             Modifier
-                                .size(8.dp)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    if (item.kind.isNotBlank()) {
-                        Badge(
-                            text = item.kind,
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    if (item.time.isNotBlank()) {
-                        Text(
-                            text = item.time,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                                .size(7.dp)
+                                .background(scheme.primary, CircleShape),
                         )
                     }
+                    Text(
+                        text = item.kind.ifBlank { "Notification" },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (item.unread) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (item.time.isNotBlank()) {
+                    Text(
+                        text = item.time,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
             }
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (item.unread) FontWeight.SemiBold else FontWeight.Normal,
+                color = scheme.onSurface,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

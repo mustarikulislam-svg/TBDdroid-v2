@@ -77,7 +77,7 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
@@ -1268,7 +1268,7 @@ private fun TbdTopBar(
                         modifier = Modifier.size(38.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Notifications,
+                            imageVector = Icons.Outlined.NotificationsNone,
                             contentDescription = "Notifications",
                             tint = scheme.onSurface,
                             modifier = Modifier.size(21.dp),

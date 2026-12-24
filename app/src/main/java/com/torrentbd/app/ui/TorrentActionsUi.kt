@@ -15,15 +15,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -109,12 +111,18 @@ fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel)
                     onClick = { vm.toggleTorrentBookmark(id, !action.bookmarked) },
                     enabled = busy.isBlank(),
                     shape = TbdPillShape,
+                    colors = if (action.bookmarked) {
+                        ButtonDefaults.filledTonalButtonColors(
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                        )
+                    } else ButtonDefaults.filledTonalButtonColors(),
                 ) {
                     if (busy == "bookmark:$id") {
                         ExpressiveLoader(size = 14.dp, contained = false)
                     } else {
                         Icon(
-                            imageVector = if (action.bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                            imageVector = if (action.bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -132,6 +140,12 @@ fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel)
                     onClick = { vm.thankTorrent(id) },
                     enabled = busy.isBlank() && !thanked,
                     shape = TbdPillShape,
+                    colors = if (thanked) {
+                        ButtonDefaults.filledTonalButtonColors(
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                        )
+                    } else ButtonDefaults.filledTonalButtonColors(),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.VolunteerActivism,
@@ -151,6 +165,12 @@ fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel)
                     onClick = { vm.repTorrent(id) },
                     enabled = busy.isBlank() && !repped,
                     shape = TbdPillShape,
+                    colors = if (repped) {
+                        ButtonDefaults.filledTonalButtonColors(
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                        )
+                    } else ButtonDefaults.filledTonalButtonColors(),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.ThumbUp,
@@ -167,10 +187,14 @@ fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel)
                     )
                 }
                 if (action.canGift) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = { showGift = true },
                         enabled = busy.isBlank(),
                         shape = TbdPillShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = scheme.tertiaryContainer,
+                            contentColor = scheme.onTertiaryContainer,
+                        ),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.CardGiftcard,
@@ -180,19 +204,6 @@ fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel)
                         Spacer(Modifier.width(6.dp))
                         Text("Gift SB")
                     }
-                }
-                OutlinedButton(
-                    onClick = { showReport = true },
-                    enabled = busy.isBlank(),
-                    shape = TbdPillShape,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Flag,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Report")
                 }
                 if (!reseedSent) {
                     OutlinedButton(
@@ -209,6 +220,22 @@ fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel)
                         Text("Reseed")
                     }
                 }
+                TextButton(
+                    onClick = { showReport = true },
+                    enabled = busy.isBlank(),
+                    shape = TbdPillShape,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = scheme.error,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Flag,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Report")
+                }
             }
             if (thanked && repped) {
                 Text(
@@ -219,57 +246,71 @@ fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel)
             }
 
             if (action.icId.isNotBlank()) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 2.dp),
-                    color = scheme.outlineVariant.copy(alpha = 0.28f),
-                )
                 val shown = (rating / 10f).roundToInt().coerceIn(1, 10) * 10
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = scheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "TBD Score",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onSurface,
-                    )
-                    Text(
-                        text = "$shown / 100",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontFamily = MonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.primary,
-                    )
-                }
-                Slider(
-                    value = rating,
-                    onValueChange = { rating = it },
-                    valueRange = 10f..100f,
-                    steps = 8,
-                    enabled = busy.isBlank(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "10 = worst · 100 = best",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = { vm.rateTorrentTitle(action.icId, shown) },
-                        enabled = busy.isBlank(),
-                        shape = TbdPillShape,
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (busy == "rate:$id") {
-                            ExpressiveLoader(size = 14.dp, contained = false)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.StarOutline,
+                                contentDescription = null,
+                                tint = scheme.tertiary,
+                                modifier = Modifier.size(16.dp),
+                            )
                             Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "TBD Score",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onSurface,
+                            )
+                            Text(
+                                text = "$shown / 100",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontFamily = MonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.primary,
+                            )
                         }
-                        Text(if (busy == "rate:$id") "Saving…" else "Save rating")
+                        Slider(
+                            value = rating,
+                            onValueChange = { rating = it },
+                            valueRange = 10f..100f,
+                            steps = 8,
+                            enabled = busy.isBlank(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "10 = worst · 100 = best",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                            )
+                            FilledTonalButton(
+                                onClick = { vm.rateTorrentTitle(action.icId, shown) },
+                                enabled = busy.isBlank(),
+                                shape = TbdPillShape,
+                            ) {
+                                if (busy == "rate:$id") {
+                                    ExpressiveLoader(size = 14.dp, contained = false)
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(if (busy == "rate:$id") "Saving…" else "Save")
+                            }
+                        }
                     }
                 }
             }
@@ -586,11 +627,13 @@ fun TorrentCommentComposer(detailId: String, state: UiState, vm: MainViewModel) 
             OutlinedButton(
                 onClick = { vm.previewBbcode(draft.text) },
                 enabled = !state.bbPreviewLoading && draft.text.isNotBlank() && !posting,
+                shape = TbdPillShape,
             ) { Text("Preview") }
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = { vm.postTorrentComment(draft.text, tagQuoted, taggedUsers.trim()) },
                 enabled = canPost,
+                shape = TbdPillShape,
             ) {
                 if (posting) {
                     ExpressiveLoader(size = 14.dp, contained = false)

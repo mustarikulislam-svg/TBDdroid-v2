@@ -778,7 +778,7 @@ object TbdImages {
                 .addInterceptor(Interceptor { chain ->
                     val req = chain.request()
                     val builder = req.newBuilder()
-                    if (req.header("Referer") == null) {
+                    if (req.header("Referer") == null && req.url.host.contains("torrentbd", ignoreCase = true)) {
                         builder.header("Referer", Tbd.BASE + "/")
                     }
                     if (req.header("Accept") == null) {

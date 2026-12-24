@@ -1,6 +1,8 @@
 package com.torrentbd.app.ui
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,6 +12,8 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,27 +23,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SaveAlt
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -57,34 +59,50 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
-import com.torrentbd.app.TbdImages
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.torrentbd.app.DetailSection
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.Tbd
+import com.torrentbd.app.TbdImages
 import com.torrentbd.app.TorrentDetail
 import com.torrentbd.app.UiState
 
-/** The torrent's own page: ratings, plot, grouped facts, MediaInfo, description, screenshots, files. */
+/**
+ * Pixel-accurate Kotlin/Compose port of TorrentDetailModal.tsx wired to 100% live TorrentBD data:
+ *  - 16:9 blurred/tinted hero artwork backdrop + poster thumbnail + title & IMDb pill
+ *  - 2x2 mono stats tonal card (Size / Swarm / Completed / Category), uploader avatar row & Download pill
+ *  - Flowing Participate bar (Bookmark, Thank, Rep+, Gift SB, Reseed, Report) + TBD Score slider
+ *  - 2-column ratings tiles, Story & Description, single grouped collapsible MediaInfo card
+ *  - Screenshot pager + pinch-zoom lightbox, BBCode composer + rounded comment cards, Files card
+ */
 @Composable
 fun TorrentDetailScreen(detail: TorrentDetail?, state: UiState, vm: MainViewModel) {
     when {
@@ -104,7 +122,7 @@ fun TorrentDetailScreen(detail: TorrentDetail?, state: UiState, vm: MainViewMode
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = vm::retryTorrent) { Text("Retry") }
+                OutlinedButton(onClick = vm::retryTorrent, shape = TbdPillShape) { Text("Retry") }
             }
         }
 
@@ -112,106 +130,410 @@ fun TorrentDetailScreen(detail: TorrentDetail?, state: UiState, vm: MainViewMode
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: MainViewModel) {
+    val scheme = MaterialTheme.colorScheme
+    val sem = LocalSemanticColors.current
+    val clipboard = LocalClipboardManager.current
+    val uri = LocalUriHandler.current
+    val view = LocalView.current
     val downloading = state.busy && state.downloadingId == detail.downloadId
     val sections: List<DetailSection> = detail.sections.ifEmpty {
         if (detail.info.isEmpty()) emptyList()
         else listOf(DetailSection("Details", detail.info))
     }
-    var slot = 0
-    fun nextSlot(): Int = slot++
-    val uri = LocalUriHandler.current
-    val view = LocalView.current
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     var visibleComments by remember(detail.id) { mutableStateOf(4) }
+    var expandedMediaTitle by remember(detail.id) {
+        mutableStateOf(detail.mediaInfo.firstOrNull()?.title.orEmpty())
+    }
+
+    val allMetaRows = remember(detail) {
+        buildList {
+            addAll(detail.info)
+            addAll(detail.facts)
+            detail.sections.forEach { addAll(it.rows) }
+        }
+    }
+    val sizeStat = remember(allMetaRows) { findDetailRow(allMetaRows, "size") }
+    val seedersStat = remember(allMetaRows) { findDetailRow(allMetaRows, "seeder") }
+    val leechersStat = remember(allMetaRows) { findDetailRow(allMetaRows, "leecher") }
+    val completedStat = remember(allMetaRows) {
+        findDetailRow(allMetaRows, "completed")
+            ?: findDetailRow(allMetaRows, "snatch")
+            ?: findDetailRow(allMetaRows, "times")
+    }
+    val categoryStat = remember(allMetaRows) {
+        findDetailRow(allMetaRows, "category")
+            ?: findDetailRow(allMetaRows, "type")
+    }
+    val addedStat = remember(allMetaRows) {
+        findDetailRow(allMetaRows, "added")
+            ?: findDetailRow(allMetaRows, "uploaded")
+    }
+    val resolvedPoster = detail.posterUrl.ifBlank { state.posterCache[detail.id].orEmpty() }
+
+    var slot = 0
+    fun nextSlot(): Int = slot++
 
     LazyColumn(
         state = rememberScrollToTopListState(),
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(scheme.background),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item(key = "hero") {
-            Surface(
+        // 1. Hero Artwork Backdrop + Title Header
+        item(key = "hero-artwork") {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-                        RoundedCornerShape(28.dp),
-                    )
                     .staggeredAppear(nextSlot()),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                tonalElevation = 0.dp,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(Modifier.fillMaxWidth().padding(14.dp)) {
-                    if (detail.posterUrl.isNotBlank()) {
-                        PosterImage(
-                            url = detail.posterUrl,
-                            modifier = Modifier
-                                .width(108.dp)
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(22.dp)),
-                            contentDescription = detail.title,
-                        )
-                        Spacer(Modifier.width(14.dp))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = detail.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 5,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        if (state.torrentDetailOffline) {
-                            Spacer(Modifier.height(6.dp))
-                            OfflineChip()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(scheme.surfaceContainer),
+                ) {
+                    ExpressiveCategoryPoster(
+                        category = categoryStat.orEmpty(),
+                        seedKey = detail.id.ifBlank { detail.title },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
+                        val context = LocalContext.current
+                        val bgModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            Modifier.fillMaxSize().blur(18.dp).alpha(0.75f)
+                        } else {
+                            Modifier.fillMaxSize().alpha(0.50f)
                         }
-                        if (detail.imdbRating.isNotBlank()) {
-                            Spacer(Modifier.height(8.dp))
-                            ImdbRatingBadge(
-                                rating = detail.imdbRating,
-                                url = detail.imdbUrl,
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(resolvedPoster)
+                                .crossfade(true)
+                                .build(),
+                            imageLoader = TbdImages.loader(context),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = bgModifier,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Black.copy(alpha = 0.16f),
+                                        0.6f to Color.Black.copy(alpha = 0.42f),
+                                        1f to Color.Black.copy(alpha = 0.80f),
+                                    ),
+                                ),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(88.dp)
+                                    .aspectRatio(2f / 3f)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                                    .background(scheme.surfaceContainerHighest),
+                            ) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(resolvedPoster)
+                                        .crossfade(true)
+                                        .build(),
+                                    imageLoader = TbdImages.loader(context),
+                                    contentDescription = detail.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                val eyebrow = listOfNotNull(categoryStat, addedStat).joinToString(" · ")
+                                if (eyebrow.isNotBlank()) {
+                                    Text(
+                                        text = eyebrow,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFFFD49E),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Text(
+                                    text = detail.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.semantics { heading() },
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (detail.imdbRating.isNotBlank()) {
+                                        ImdbRatingBadge(
+                                            rating = detail.imdbRating,
+                                            url = detail.imdbUrl,
+                                        )
+                                    }
+                                    if (state.torrentDetailOffline) {
+                                        OfflineChip()
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        1f to Color.Black.copy(alpha = 0.72f),
+                                    ),
+                                ),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = detail.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            if (detail.imdbRating.isNotBlank()) {
+                                ImdbRatingBadge(rating = detail.imdbRating, url = detail.imdbUrl)
+                            }
+                        }
+                    }
+                }
+
+                // 2. Rounded-[24dp] Tonal Stats Card (matches TorrentDetailModal.tsx:130-188)
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = scheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            DetailStatCell(
+                                label = "Size",
+                                value = sizeStat ?: "—",
+                                modifier = Modifier.weight(1f),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Swarm",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                                if (seedersStat != null || leechersStat != null) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = seedersStat ?: "0",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontFamily = MonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            color = sem.success,
+                                        )
+                                        Text(
+                                            text = " / ",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontFamily = MonoFontFamily,
+                                            color = scheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        )
+                                        Text(
+                                            text = leechersStat ?: "0",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontFamily = MonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            color = scheme.onSurface,
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = "—",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = scheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            DetailStatCell(
+                                label = "Completed",
+                                value = completedStat ?: "—",
+                                modifier = Modifier.weight(1f),
+                            )
+                            DetailStatCell(
+                                label = "Category",
+                                value = categoryStat ?: "Release",
+                                valueColor = scheme.tertiary,
+                                modifier = Modifier.weight(1f),
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = {
-                                view.confirmHaptic()
-                                vm.download(detail.downloadId, detail.title)
-                            },
-                            enabled = !state.busy,
-                            shape = TbdPillShape,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            if (downloading) {
-                                ExpressiveLoader(size = 16.dp, color = LocalContentColor.current, contained = false)
-                            } else {
-                                Icon(Icons.Outlined.Download, contentDescription = null)
+
+                        detail.uploader?.let { uploader ->
+                            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.35f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .then(
+                                        if (uploader.userId.isNotBlank() && !uploader.anonymous) {
+                                            Modifier.clickable {
+                                                view.tickHaptic()
+                                                vm.openUser(uploader.userId)
+                                            }
+                                        } else Modifier,
+                                    )
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                ExpressiveAvatar(
+                                    label = uploader.name,
+                                    size = 36.dp,
+                                    shape = OrganicShape.SCALLOP,
+                                    containerColor = scheme.primaryContainer,
+                                    contentColor = scheme.onPrimaryContainer,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Uploaded by ${uploader.name}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (uploader.userId.isNotBlank() && !uploader.anonymous) {
+                                            scheme.primary
+                                        } else scheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val meta = listOfNotNull(
+                                        uploader.rank.takeIf { it.isNotBlank() },
+                                        uploader.reputation.takeIf { it.isNotBlank() }?.let { "Rep $it" },
+                                    )
+                                    if (meta.isNotEmpty()) {
+                                        Text(
+                                            text = meta.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = scheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (downloading) "Working…" else "Download .torrent")
+                            if (uploader.badges.isNotEmpty()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    uploader.badges.forEach { badge ->
+                                        Badge(badge, scheme.secondaryContainer)
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Button(
+                                onClick = {
+                                    view.confirmHaptic()
+                                    vm.download(detail.downloadId, detail.title)
+                                },
+                                enabled = !state.busy,
+                                shape = TbdPillShape,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) {
+                                if (downloading) {
+                                    ExpressiveLoader(size = 16.dp, color = LocalContentColor.current, contained = false)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Download,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (downloading) "Working…" else "Download .torrent",
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.surfaceContainerHigh)
+                                    .clickable {
+                                        view.tickHaptic()
+                                        clipboard.setText(AnnotatedString(detail.title))
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = "Copy release title",
+                                    tint = scheme.onSurface,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                         if (detail.trailerUrl.isNotBlank()) {
-                            Spacer(Modifier.height(6.dp))
                             OutlinedButton(
                                 onClick = {
                                     view.tickHaptic()
                                     runCatching { uri.openUri(detail.trailerUrl) }
                                 },
                                 shape = TbdPillShape,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Icon(Icons.Outlined.PlayArrow, contentDescription = null)
+                                Icon(
+                                    imageVector = Icons.Outlined.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
                                 Spacer(Modifier.width(6.dp))
-                                Text("Play trailer")
+                                Text("Play trailer", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -219,109 +541,91 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
             }
         }
 
+        // 3. Participate Action Bar
         item(key = "actions") {
             TorrentActionsCard(detail, state, vm)
         }
 
-        detail.uploader?.let { uploader ->
-            item(key = "uploader") {
-                DetailCard(title = "Uploaded by", slot = nextSlot()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(
-                                    if (uploader.userId.isNotBlank() && !uploader.anonymous) {
-                                        Modifier.clickable { vm.openUser(uploader.userId) }
-                                    } else Modifier,
-                                ),
-                        ) {
-                            Text(
-                                text = uploader.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (uploader.userId.isNotBlank() && !uploader.anonymous) {
-                                    MaterialTheme.colorScheme.primary
-                                } else MaterialTheme.colorScheme.onSurface,
-                            )
-                            val meta = listOfNotNull(
-                                uploader.rank.takeIf { it.isNotBlank() },
-                                uploader.reputation.takeIf { it.isNotBlank() }
-                                    ?.let { "Reputation $it" },
-                            )
-                            if (meta.isNotEmpty()) {
-                                Text(
-                                    text = meta.joinToString("  ·  "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                    if (uploader.badges.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(uploader.badges) { badge ->
-                                Badge(badge, MaterialTheme.colorScheme.secondaryContainer)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
+        // 4. Ratings 2-Column Tonal Tiles (matches TorrentDetailModal.tsx:248-259)
         if (detail.ratings.isNotEmpty()) {
             item(key = "ratings") {
-                DetailCard(title = "Ratings", slot = nextSlot()) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        items(detail.ratings) { (label, value) ->
-                            val link = detail.ratingLinks[label].orEmpty()
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable(enabled = link.isNotBlank()) {
-                                        runCatching { uri.openUri(link) }
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier.fillMaxWidth().staggeredAppear(nextSlot()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Ratings",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                    )
+                    detail.ratings.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            pair.forEach { (label, value) ->
+                                val link = detail.ratingLinks[label].orEmpty()
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = scheme.surfaceContainer,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .clickable(enabled = link.isNotBlank()) {
+                                            view.tickHaptic()
+                                            runCatching { uri.openUri(link) }
+                                        },
                                 ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = value,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
-                                    )
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = scheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = value,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = MonoFontFamily,
+                                            color = scheme.onSurface,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
                             }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
             }
         }
 
-        if (detail.plot.isNotBlank()) {
-            item(key = "plot") {
-                DetailCard(title = "Story", slot = nextSlot()) {
-                    Text(
-                        text = detail.plot,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+        // 5. Story / Description
+        if (detail.plot.isNotBlank() || detail.description.isNotBlank()) {
+            item(key = "overview") {
+                DetailCard(title = "Overview", slot = nextSlot()) {
+                    if (detail.plot.isNotBlank()) {
+                        Text(
+                            text = detail.plot,
+                            style = MaterialTheme.typography.bodyMedium,
+                            lineHeight = 22.sp,
+                            color = scheme.onSurface,
+                        )
+                    }
+                    if (detail.description.isNotBlank()) {
+                        Text(
+                            text = detail.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            lineHeight = 20.sp,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -336,18 +640,6 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
             }
         }
 
-        if (detail.description.isNotBlank()) {
-            item(key = "description") {
-                DetailCard(title = "Description", slot = nextSlot()) {
-                    Text(
-                        text = detail.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-        }
-
         items(sections.size, key = { "section-$it" }) { index ->
             val section = sections[index]
             DetailCard(title = section.title, slot = nextSlot()) {
@@ -357,38 +649,117 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
             }
         }
 
-        items(detail.mediaInfo.size, key = { "media-$it" }) { index ->
-            val section = detail.mediaInfo[index]
-            var expanded by remember(section.title) { mutableStateOf(true) }
-            DetailCard(
-                title = section.title,
-                slot = nextSlot(),
-                action = {
-                    IconButton(onClick = { expanded = !expanded }) {
-                        Icon(
-                            if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = if (expanded) "Collapse" else "Expand",
-                        )
-                    }
-                },
-            ) {
-                AnimatedVisibility(visible = expanded) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        section.rows.forEach { (label, value) ->
-                            DetailRow(label = label, value = value)
+        // 6. Single Grouped Collapsible MediaInfo Card (matches TorrentDetailModal.tsx:295-331)
+        if (detail.mediaInfo.isNotEmpty()) {
+            item(key = "mediainfo") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().staggeredAppear(nextSlot()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "MediaInfo",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = scheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            detail.mediaInfo.forEachIndexed { idx, grp ->
+                                val open = expandedMediaTitle == grp.title
+                                val rotation by animateFloatAsState(
+                                    targetValue = if (open) 180f else 0f,
+                                    label = "miChevron",
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            view.tickHaptic()
+                                            expandedMediaTitle = if (open) "" else grp.title
+                                        }
+                                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = grp.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = scheme.onSurface,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Outlined.ExpandMore,
+                                        contentDescription = if (open) "Collapse" else "Expand",
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp).rotate(rotation),
+                                    )
+                                }
+                                AnimatedVisibility(visible = open) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        grp.rows.forEach { (label, value) ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.Top,
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = scheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(end = 12.dp),
+                                                )
+                                                Text(
+                                                    text = value,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontFamily = MonoFontFamily,
+                                                    color = scheme.onSurface,
+                                                    textAlign = TextAlign.End,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (idx < detail.mediaInfo.lastIndex) {
+                                    HorizontalDivider(
+                                        color = scheme.outlineVariant.copy(alpha = 0.28f),
+                                        modifier = Modifier.padding(horizontal = 20.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
+        // 7. Screenshots Pager + Lightbox
         if (detail.screenshots.isNotEmpty()) {
             item(key = "screenshots") {
-                DetailCard(title = "Screenshots (${detail.screenshots.size})", slot = nextSlot()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().staggeredAppear(nextSlot()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Screenshots (${detail.screenshots.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                    )
                     val pagerState = rememberPagerState(pageCount = { detail.screenshots.size })
                     Box(Modifier.fillMaxWidth()) {
                         HorizontalPager(
                             state = pagerState,
+                            pageSpacing = 10.dp,
                             modifier = Modifier.fillMaxWidth(),
                         ) { page ->
                             ScreenshotImage(
@@ -397,22 +768,23 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(16f / 9f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(22.dp))
                                     .clickable { viewerIndex = page },
                             )
                         }
                         Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.6f),
+                            shape = TbdPillShape,
+                            color = Color.Black.copy(alpha = 0.62f),
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(8.dp),
+                                .padding(10.dp),
                         ) {
                             Text(
                                 text = "${pagerState.currentPage + 1} / ${detail.screenshots.size}",
                                 color = Color.White,
+                                fontFamily = MonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
                     }
@@ -420,70 +792,176 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
             }
         }
 
+        // 8. Files Card
+        if (detail.files.isNotEmpty()) {
+            item(key = "files-card") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().staggeredAppear(nextSlot()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Files (${detail.files.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = scheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            detail.files.forEachIndexed { idx, pair ->
+                                val cleanPath = pair.first.replace(" / ", "/").replace(Regex("\\s*/\\s*"), "/")
+                                val fileName = cleanPath.substringAfterLast('/')
+                                val folder = cleanPath.substringBeforeLast('/', "").takeIf { it.isNotBlank() && it != fileName }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        if (folder != null) {
+                                            Text(
+                                                text = folder,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Text(
+                                            text = fileName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontFamily = MonoFontFamily,
+                                            color = scheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = pair.second,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = MonoFontFamily,
+                                        color = scheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                                if (idx < detail.files.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 18.dp),
+                                        color = scheme.outlineVariant.copy(alpha = 0.25f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 9. Comments Composer + Header
         item(key = "comments-header") {
-            DetailCard(
-                title = "Comments" + (state.commentsTotal?.let { " ($it)" }
-                    ?: state.comments.takeIf { it.isNotEmpty() }?.let { " (${it.size})" }
-                    ?: ""),
-                slot = nextSlot(),
-                action = {
+            Column(
+                modifier = Modifier.fillMaxWidth().staggeredAppear(nextSlot()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Comments" + (state.commentsTotal?.let { " ($it)" }
+                            ?: state.comments.takeIf { it.isNotEmpty() }?.let { " (${it.size})" }
+                            ?: ""),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                    )
                     TextButton(onClick = {
                         runCatching { uri.openUri(Tbd.commentsUrl(detail.id, 1)) }
                     }) { Text("Open in browser") }
-                },
-            ) {
-                TorrentCommentComposer(detail.id, state, vm)
+                }
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = scheme.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(24.dp)),
+                ) {
+                    Box(Modifier.padding(16.dp)) {
+                        TorrentCommentComposer(detail.id, state, vm)
+                    }
+                }
                 if (state.commentsLoading && state.comments.isEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ExpressiveLoader(size = 16.dp)
-                        Spacer(Modifier.width(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ExpressiveLoader(size = 18.dp, contained = false)
                         Text(
                             text = "Loading comments…",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = scheme.onSurfaceVariant,
                         )
                     }
                 } else if (state.comments.isEmpty()) {
                     Text(
-                        text = "No comments on this torrent yet.",
+                        text = "No comments yet. Be the first to share a note.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    val shown = minOf(visibleComments, state.comments.size)
-                    val total = state.commentsTotal ?: state.comments.size
-                    Text(
-                        text = "Showing $shown of $total comments.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                     )
                 }
             }
         }
 
+        // 10. Rounded-[22dp] Tonal Comment Cards (matches TorrentDetailModal.tsx:397-415)
         itemsIndexed(
             state.comments.take(visibleComments),
             key = { index, comment -> "comment-$index-${comment.id}-${comment.author}" },
-        ) { index, comment ->
-            Card(Modifier.fillMaxWidth().staggeredAppear(nextSlot())) {
-                Column(Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+        ) { _, comment ->
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = scheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().staggeredAppear(nextSlot()),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ExpressiveAvatar(
+                            label = comment.author,
+                            size = 34.dp,
+                            shape = OrganicShape.SQUIRCLE,
+                            containerColor = scheme.primaryContainer,
+                            contentColor = scheme.onPrimaryContainer,
+                        )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .then(
                                     if (comment.userId.isNotBlank()) {
-                                        Modifier.clickable { vm.openUser(comment.userId) }
+                                        Modifier.clickable {
+                                            view.tickHaptic()
+                                            vm.openUser(comment.userId)
+                                        }
                                     } else Modifier,
                                 ),
                         ) {
                             Text(
                                 text = comment.author,
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (comment.userId.isNotBlank()) {
-                                    MaterialTheme.colorScheme.primary
-                                } else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                color = if (comment.userId.isNotBlank()) scheme.primary else scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             val meta = listOfNotNull(
                                 comment.rank.takeIf { it.isNotBlank() },
@@ -491,18 +969,19 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                             )
                             if (meta.isNotEmpty()) {
                                 Text(
-                                    text = meta.joinToString("  ·  "),
+                                    text = meta.joinToString(" · "),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = scheme.onSurfaceVariant,
                                 )
                             }
                         }
                     }
                     if (comment.body.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = comment.body,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
+                            lineHeight = 21.sp,
+                            color = scheme.onSurface,
                         )
                     }
                 }
@@ -512,6 +991,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
         if (state.comments.isNotEmpty() || state.commentsHasNext) {
             item(key = "comments-footer") {
                 val hiddenLoaded = state.comments.size > visibleComments
+                val remaining = (state.commentsTotal ?: state.comments.size) - minOf(visibleComments, state.comments.size)
                 val canLoadMore = state.commentsHasNext
                 if (state.commentsLoading) {
                     Row(
@@ -519,90 +999,25 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ExpressiveLoader(size = 18.dp)
+                        ExpressiveLoader(size = 18.dp, contained = false)
                     }
                 } else if (hiddenLoaded || canLoadMore) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Start,
                     ) {
-                        TextButton(
+                        FilledTonalButton(
                             onClick = {
-                                visibleComments += 4
+                                visibleComments += 6
                                 if (!hiddenLoaded && canLoadMore) vm.loadMoreComments()
                             },
-                        ) { Text("Show more comments") }
-                    }
-                }
-            }
-        }
-
-        if (detail.files.isNotEmpty()) {
-            item(key = "files-card") {
-                val scheme = MaterialTheme.colorScheme
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = scheme.surfaceContainerLowest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
-                        .staggeredAppear(nextSlot()),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-                        Text(
-                            text = "Files (${detail.files.size})",
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onSurface,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        detail.files.forEachIndexed { idx, pair ->
-                            val cleanPath = pair.first.replace(" / ", "/").replace(Regex("\\s*/\\s*"), "/")
-                            val fileName = cleanPath.substringAfterLast('/')
-                            val folder = cleanPath.substringBeforeLast('/', "").takeIf { it.isNotBlank() && it != fileName }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    if (folder != null) {
-                                        Text(
-                                            text = folder,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    Text(
-                                        text = fileName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = scheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = pair.second,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = MonoFontFamily,
-                                    color = scheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                )
-                            }
-                            if (idx < detail.files.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = scheme.outlineVariant.copy(alpha = 0.22f),
-                                )
-                            }
+                            shape = TbdPillShape,
+                        ) {
+                            Text(
+                                text = if (remaining > 0) "Show more comments ($remaining)"
+                                else "Show more comments",
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 }
@@ -619,6 +1034,31 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                 onSave = vm::saveImage,
             )
         }
+    }
+}
+
+@Composable
+private fun DetailStatCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontFamily = MonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -683,15 +1123,16 @@ private fun ScreenshotViewer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.Black.copy(alpha = 0.55f),
+                    shape = TbdPillShape,
+                    color = Color.Black.copy(alpha = 0.58f),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "${pagerState.currentPage + 1} / ${urls.size}",
                             color = Color.White,
+                            fontFamily = MonoFontFamily,
                             style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp),
                         )
                         IconButton(onClick = { onSave(urls[pagerState.currentPage]) }) {
                             Icon(Icons.Outlined.SaveAlt, contentDescription = "Save image", tint = Color.White)
@@ -706,7 +1147,6 @@ private fun ScreenshotViewer(
     }
 }
 
-/** Screenshot thumbnail / preview with a loader until the image is ready. */
 @Composable
 private fun ScreenshotImage(
     url: String,
@@ -716,7 +1156,7 @@ private fun ScreenshotImage(
 ) {
     val context = LocalContext.current
     Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center,
     ) {
         if (url.isBlank() || LocalDataSaver.current) {
@@ -767,18 +1207,19 @@ private fun ImdbRatingBadge(rating: String, url: String) {
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Star,
+                imageVector = Icons.Outlined.StarOutline,
                 contentDescription = null,
-                modifier = Modifier.width(16.dp),
+                modifier = Modifier.size(14.dp),
             )
             Spacer(Modifier.width(4.dp))
             Text(
-                text = "IMDb $rating / 10",
+                text = "IMDb $rating",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontFamily = MonoFontFamily,
+                fontWeight = FontWeight.Bold,
             )
         }
     }
@@ -791,21 +1232,15 @@ private fun DetailCard(
     action: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Card(
+    val scheme = MaterialTheme.colorScheme
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-                RoundedCornerShape(26.dp),
-            )
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.25f), RoundedCornerShape(26.dp))
             .staggeredAppear(slot),
         shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        color = scheme.surfaceContainerLowest,
+        contentColor = scheme.onSurface,
     ) {
         Column(
             modifier = Modifier
@@ -822,7 +1257,7 @@ private fun DetailCard(
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = scheme.onSurface,
                 )
                 action?.invoke()
             }
@@ -845,6 +1280,13 @@ private fun DetailRow(label: String, value: String) {
             text = value,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
+}
+
+private fun findDetailRow(rows: List<Pair<String, String>>, keyword: String): String? {
+    return rows.firstOrNull { (k, v) ->
+        v.isNotBlank() && k.contains(keyword, ignoreCase = true)
+    }?.second
 }

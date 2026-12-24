@@ -37,24 +37,96 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlin.math.cos
-import kotlin.math.sin
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.torrentbd.app.TbdImages
 
-enum class OrganicShape(val lobes: Int, val innerRatio: Float) {
-    SOFT_BURST(lobes = 9, innerRatio = 0.84f),
-    COOKIE_7(lobes = 7, innerRatio = 0.80f),
-    SCALLOP(lobes = 12, innerRatio = 0.88f),
-    CLOVER(lobes = 4, innerRatio = 0.62f),
+/**
+ * Exact 100x100 SVG path definitions ported pixel-for-pixel from MaterialShapes.tsx
+ * in the web preview so every organic badge, avatar, and stat watermark matches identically.
+ */
+enum class OrganicShape(val svgPath: String) {
+    SOFT_BURST(
+        "M50 3 C57 3 60 12 67 14 C74 16 82 11 87 17 C92 23 87 31 89 38 C91 45 98 48 98 55 " +
+            "C98 62 90 65 88 72 C86 79 90 87 84 92 C78 97 70 91 63 93 C56 95 53 98 46 98 " +
+            "C39 98 36 91 29 89 C22 87 14 92 9 86 C4 80 10 72 8 65 C6 58 2 55 2 48 " +
+            "C2 41 9 38 11 31 C13 24 9 16 15 11 C21 6 29 12 36 10 C43 8 43 3 50 3 Z",
+    ),
+    COOKIE_7(
+        "M50 4 C60 4 65 13 74 16 C83 19 92 17 95 27 C98 37 90 45 90 54 C90 63 96 72 90 81 " +
+            "C84 90 74 87 65 91 C56 95 49 98 40 94 C31 90 22 92 15 84 C8 76 13 66 10 56 " +
+            "C7 46 3 38 8 28 C13 18 23 20 32 15 C41 10 40 4 50 4 Z",
+    ),
+    SCALLOP(
+        "M50 2 C56 2 59 8 65 9 C71 10 76 6 81 10 C86 14 85 20 89 25 C93 30 98 33 98 39 " +
+            "C98 45 94 49 94 55 C94 61 98 66 95 72 C92 78 86 78 82 83 C78 88 76 94 70 96 " +
+            "C64 98 59 94 53 94 C47 94 42 98 36 96 C30 94 28 88 23 84 C18 80 12 79 9 73 " +
+            "C6 67 10 62 9 56 C8 50 2 46 3 40 C4 34 9 31 12 25 C15 19 14 13 20 9 " +
+            "C26 5 31 9 37 8 C43 7 44 2 50 2 Z",
+    ),
+    CLOVER(
+        "M28 8 C41 8 47 18 50 23 C53 18 59 8 72 8 C85 8 92 17 92 29 C92 41 82 47 77 50 " +
+            "C82 53 92 59 92 71 C92 83 85 92 72 92 C59 92 53 82 50 77 C47 82 41 92 28 92 " +
+            "C15 92 8 83 8 71 C8 59 18 53 23 50 C18 47 8 41 8 29 C8 17 15 8 28 8 Z",
+    ),
+    ARCH(
+        "M12 52 C12 22 29 6 50 6 C71 6 88 22 88 52 L88 78 C88 89 79 94 68 94 L32 94 " +
+            "C21 94 12 89 12 78 Z",
+    ),
+    SQUIRCLE(
+        "M50 5 C78 5 95 17 95 50 C95 83 78 95 50 95 C22 95 5 83 5 50 C5 17 22 5 50 5 Z",
+    ),
+    DIAMOND(
+        "M43 10 Q50 2 57 10 L90 43 Q98 50 90 57 L57 90 Q50 98 43 90 L10 57 Q2 50 10 43 Z",
+    ),
+    SLANTED(
+        "M24 10 L82 14 Q94 15 91 27 L80 82 Q78 92 66 91 L16 86 Q6 85 9 73 L19 19 Q21 10 24 10 Z",
+    ),
 }
 
-/** Draws an organic Material 3 Expressive scalloped/burst/clover shape behind optional content. */
+private val organicPathCache: Map<OrganicShape, Path> by lazy {
+    OrganicShape.entries.associateWith { shape ->
+        PathParser().parsePathString(shape.svgPath).toPath()
+    }
+}
+
+/** Compose [Shape] clip using the exact Material 3 Expressive SVG contours from the preview. */
+class OrganicClipShape(private val shape: OrganicShape) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val src = organicPathCache.getValue(shape)
+        val out = Path().apply {
+            addPath(src)
+            val m = Matrix()
+            m.scale(size.width / 100f, size.height / 100f)
+            transform(m)
+        }
+        return Outline.Generic(out)
+    }
+}
+
+/** Draws the exact Material 3 Expressive organic SVG contour behind optional content. */
 @Composable
 fun OrganicShapeView(
     shape: OrganicShape,
@@ -62,44 +134,63 @@ fun OrganicShapeView(
     modifier: Modifier = Modifier,
     content: (@Composable BoxScope.() -> Unit)? = null,
 ) {
+    val path = remember(shape) { organicPathCache.getValue(shape) }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val r = size.minDimension / 2f
-            val count = shape.lobes * 2
-            val outer = r
-            val inner = r * shape.innerRatio
-            val pts = ArrayList<Offset>(count)
-            for (i in 0 until count) {
-                val angle = i * (2.0 * Math.PI / count) - Math.PI / 2.0
-                val rad = if (i % 2 == 0) outer else inner
-                pts.add(
-                    Offset(
-                        x = center.x + (cos(angle) * rad).toFloat(),
-                        y = center.y + (sin(angle) * rad).toFloat(),
-                    ),
-                )
+            scale(
+                scaleX = size.width / 100f,
+                scaleY = size.height / 100f,
+                pivot = Offset.Zero,
+            ) {
+                drawPath(path = path, color = color)
             }
-            val path = Path()
-            val start = Offset(
-                (pts[count - 1].x + pts[0].x) / 2f,
-                (pts[count - 1].y + pts[0].y) / 2f,
-            )
-            path.moveTo(start.x, start.y)
-            for (i in 0 until count) {
-                val curr = pts[i]
-                val next = pts[(i + 1) % count]
-                path.quadraticBezierTo(
-                    curr.x,
-                    curr.y,
-                    (curr.x + next.x) / 2f,
-                    (curr.y + next.y) / 2f,
-                )
-            }
-            path.close()
-            drawPath(path, color)
         }
         if (content != null) {
             content()
+        }
+    }
+}
+
+/** Exact Compose port of ExpressiveAvatar in MaterialShapes.tsx (clipped to scallop/softBurst/squircle). */
+@Composable
+fun ExpressiveAvatar(
+    label: String,
+    imageUrl: String = "",
+    size: Dp = 40.dp,
+    shape: OrganicShape = OrganicShape.SCALLOP,
+    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    modifier: Modifier = Modifier,
+) {
+    val clipShape = remember(shape) { OrganicClipShape(shape) }
+    val initial = remember(label) {
+        label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(clipShape)
+            .background(containerColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initial,
+            color = contentColor,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = (size.value * 0.40f).sp,
+        )
+        if (imageUrl.isNotBlank() && !LocalDataSaver.current) {
+            val context = LocalContext.current
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(imageUrl)
+                    .crossfade(true)
+                    .build(),
+                imageLoader = TbdImages.loader(context),
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -108,11 +199,13 @@ data class ConnectedOption<T>(
     val value: T,
     val label: String,
     val icon: ImageVector? = null,
+    val badge: Int = 0,
 )
 
 /**
  * Pixel-accurate port of our preview's ConnectedButtonGroup:
- * soft tonal outer track, connected inner corners that morph to full pill when selected.
+ * soft tonal outer track, connected inner corners that morph to full pill when selected,
+ * with optional count badges.
  */
 @Composable
 fun <T> ExpressiveConnectedGroup(
@@ -168,7 +261,7 @@ fun <T> ExpressiveConnectedGroup(
                         if (isSelected) view.tickHaptic() else view.toggleHaptic()
                         onSelect(option.value)
                     }
-                    .padding(horizontal = if (scrollable) 16.dp else 10.dp),
+                    .padding(horizontal = if (scrollable) 15.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -189,6 +282,29 @@ fun <T> ExpressiveConnectedGroup(
                     maxLines = 1,
                     softWrap = false,
                 )
+                if (option.badge > 0) {
+                    Spacer(Modifier.width(5.dp))
+                    Box(
+                        modifier = Modifier
+                            .height(17.dp)
+                            .clip(TbdPillShape)
+                            .background(
+                                if (isSelected) scheme.onPrimary.copy(alpha = 0.22f)
+                                else scheme.surfaceContainerLowest,
+                            )
+                            .padding(horizontal = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (option.badge > 99) "99+" else option.badge.toString(),
+                            fontSize = 10.sp,
+                            lineHeight = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = MonoFontFamily,
+                            color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
