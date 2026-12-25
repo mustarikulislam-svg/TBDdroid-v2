@@ -15,8 +15,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.torrentbd.app.ui.ExpressivePalette
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -327,6 +331,81 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var searchJob: Job? = null
     private var searchToken = 0
     private var pendingDeepLink: DeepDestination? = null
+    private val posterAttempted = mutableSetOf<String>()
+    private var posterHydrateJob: Job? = null
+
+    private fun readPosterCache(): Map<String, String> = runCatching {
+        val raw = prefs.getString("poster_cache", "").orEmpty()
+        if (raw.isBlank()) return emptyMap()
+        val obj = JSONObject(raw)
+        val out = LinkedHashMap<String, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val v = obj.optString(k).trim()
+            if (k.isNotBlank() && v.isNotBlank()) out[k] = v
+        }
+        out
+    }.getOrDefault(emptyMap())
+
+    private fun mergeAndPersistPosters(entries: Map<String, String>): Map<String, String> {
+        if (entries.isEmpty()) return state.posterCache
+        val merged = LinkedHashMap<String, String>(state.posterCache)
+        entries.forEach { (k, v) ->
+            if (k.isNotBlank() && v.isNotBlank()) {
+                merged.remove(k)
+                merged[k] = v
+            }
+        }
+        while (merged.size > 300) {
+            val first = merged.entries.firstOrNull()?.key ?: break
+            merged.remove(first)
+        }
+        runCatching {
+            val obj = JSONObject()
+            merged.forEach { (k, v) -> obj.put(k, v) }
+            prefs.edit().putString("poster_cache", obj.toString()).apply()
+        }
+        return merged
+    }
+
+    /**
+     * Resolves real poster thumbnails for Discover/list rows from torrents-details.php
+     * (ajsearch.php listing rows do not include poster URLs). Rate-limited to max concurrency 2
+     * with ~120ms polite spacing, and skipped when Data Saver is enabled.
+     */
+    fun hydrateThumbnails(torrents: List<Torrent>, limit: Int = 15) {
+        if (state.dataSaver || !state.signedIn) return
+        val targets = torrents
+            .filter {
+                it.id.isNotBlank() &&
+                    it.posterUrl.isBlank() &&
+                    state.posterCache[it.id].isNullOrBlank() &&
+                    it.id !in posterAttempted
+            }
+            .distinctBy { it.id }
+            .take(limit)
+        if (targets.isEmpty()) return
+        targets.forEach { posterAttempted += it.id }
+        val prev = posterHydrateJob
+        posterHydrateJob = viewModelScope.launch {
+            prev?.join()
+            val sem = Semaphore(2)
+            val resolved = targets.map { torrent ->
+                async {
+                    sem.withPermit {
+                        val url = runCatching { session.fetchTorrentPoster(torrent.id) }
+                            .getOrDefault("")
+                        delay(120L)
+                        if (url.isNotBlank()) torrent.id to url else null
+                    }
+                }
+            }.awaitAll().filterNotNull().toMap()
+            if (resolved.isNotEmpty()) {
+                state = state.copy(posterCache = mergeAndPersistPosters(resolved))
+            }
+        }
+    }
 
     private fun computeCacheSize(): Long {
         val refBytes = prefs.all.entries
@@ -373,6 +452,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrDefault(Tbd.SearchScope.TORRENTS),
             appLockEnabled = lockEnabled,
             appLocked = lockEnabled,
+            posterCache = readPosterCache(),
         )
         if (session.hasSession()) {
             viewModelScope.launch {
@@ -667,7 +747,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }.toMap()
                     state = state.copy(
                         exclusives = items,
-                        posterCache = if (harvested.isEmpty()) state.posterCache else state.posterCache + harvested,
+                        posterCache = mergeAndPersistPosters(harvested),
                         exclusivesLoading = false,
                         exclusivesLoaded = true,
                     )
@@ -794,7 +874,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         homeLoading = false,
                         homeTorrents = if (reset) result.items
                         else (state.homeTorrents + result.items).distinctBy { it.id },
-                        posterCache = if (harvested.isEmpty()) state.posterCache else state.posterCache + harvested,
+                        posterCache = mergeAndPersistPosters(harvested),
                         homePage = result.page,
                         homeHasNext = result.hasNext,
                         homeLoaded = true,
@@ -1096,7 +1176,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (state.torrentDetailId != id) return@onSuccess
                     val detail = result.value
                     val updatedPosters = if (id.isNotBlank() && detail.posterUrl.isNotBlank()) {
-                        state.posterCache + (id to detail.posterUrl)
+                        mergeAndPersistPosters(mapOf(id to detail.posterUrl))
                     } else state.posterCache
                     val updatedBookmarked = if (detail.action.bookmarked) {
                         state.bookmarkedIds + id
@@ -1148,8 +1228,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { result ->
                     if (state.torrentDetailId != id) return@onSuccess
                     val detail = result.value
+                    val updatedPosters = if (id.isNotBlank() && detail.posterUrl.isNotBlank()) {
+                        mergeAndPersistPosters(mapOf(id to detail.posterUrl))
+                    } else state.posterCache
                     state = state.copy(
                         torrentDetail = detail,
+                        posterCache = updatedPosters,
                         torrentDetailLoading = false,
                         torrentDetailOffline = result.offline,
                         cacheSize = computeCacheSize(),
@@ -1681,7 +1765,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     state = state.copy(
                         bookmarks = result.value,
                         bookmarkedIds = bmIds,
-                        posterCache = if (harvested.isEmpty()) state.posterCache else state.posterCache + harvested,
+                        posterCache = mergeAndPersistPosters(harvested),
                         bookmarksLoading = false,
                         bookmarksOffline = result.offline,
                         cacheSize = computeCacheSize(),

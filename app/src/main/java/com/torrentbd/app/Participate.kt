@@ -505,12 +505,16 @@ internal suspend fun TbdSession.setTorrentBookmark(id: String, add: Boolean): Ac
             referer,
         )
         val (flash, isError) = ParticipateParser.parseFlash(html)
-        val nowBookmarked = html.contains("Unbookmark", ignoreCase = true)
-        if (nowBookmarked && !isError) ActionOutcome(true, flash.ifBlank { "Bookmarked." })
-        else ActionOutcome(
-            false,
-            flash.ifBlank { "Could not bookmark this torrent." },
-        )
+        val nowBookmarked = html.contains("Unbookmark", ignoreCase = true) ||
+            html.contains("torrents-details.php?id=$id", ignoreCase = true)
+        if (!isError && (nowBookmarked || flash.isNotBlank())) {
+            ActionOutcome(true, flash.ifBlank { "Bookmarked." })
+        } else {
+            ActionOutcome(
+                false,
+                flash.ifBlank { "Could not bookmark this torrent." },
+            )
+        }
     } else {
         val body = postRaw(
             Tbd.AJAX_SCRIPTS,

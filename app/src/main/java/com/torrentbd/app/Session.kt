@@ -224,6 +224,12 @@ class TbdSession(context: Context) {
         }
     }
 
+    /** Lightweight detail-page fetch to resolve a torrent's img.pposter URL for Discover thumbnails. */
+    suspend fun fetchTorrentPoster(id: String): String {
+        val html = getHtml(Tbd.torrentDetailUrl(id))
+        return TbdParser.parseTorrentPoster(html)
+    }
+
     suspend fun exclusives(): List<Exclusive> {
         val html = getHtml(Tbd.HOME_PAGE)
         return TbdParser.parseExclusives(html)
@@ -509,6 +515,17 @@ class TbdSession(context: Context) {
     }
 
     suspend fun comments(torrentId: String, page: Int): CommentPage {
+        val ajaxHtml = runCatching {
+            postForm(
+                "/ajloadcomments.php",
+                listOf("id" to torrentId, "p" to (page - 1).coerceAtLeast(0).toString()),
+                Tbd.torrentDetailUrl(torrentId),
+            )
+        }.getOrDefault("")
+        if (ajaxHtml.isNotBlank()) {
+            val parsed = TbdParser.parseComments(ajaxHtml, page)
+            if (parsed.items.isNotEmpty()) return parsed
+        }
         val html = getHtml(Tbd.commentsUrl(torrentId, page))
         return TbdParser.parseComments(html, page)
     }

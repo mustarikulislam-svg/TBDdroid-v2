@@ -156,17 +156,25 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
             detail.sections.forEach { addAll(it.rows) }
         }
     }
-    val sizeStat = remember(allMetaRows) { findDetailRow(allMetaRows, "size") }
-    val seedersStat = remember(allMetaRows) { findDetailRow(allMetaRows, "seeder") }
-    val leechersStat = remember(allMetaRows) { findDetailRow(allMetaRows, "leecher") }
-    val completedStat = remember(allMetaRows) {
-        findDetailRow(allMetaRows, "completed")
+    val sizeStat = remember(detail, allMetaRows) {
+        detail.sizeText.ifBlank { findDetailRow(allMetaRows, "size").orEmpty() }.ifBlank { null }
+    }
+    val seedersStat = remember(detail, allMetaRows) {
+        detail.seeders?.toString() ?: findDetailRow(allMetaRows, "seeder")
+    }
+    val leechersStat = remember(detail, allMetaRows) {
+        detail.leechers?.toString() ?: findDetailRow(allMetaRows, "leecher")
+    }
+    val completedStat = remember(detail, allMetaRows) {
+        detail.completed?.toString()
+            ?: findDetailRow(allMetaRows, "completed")
             ?: findDetailRow(allMetaRows, "snatch")
             ?: findDetailRow(allMetaRows, "times")
     }
-    val categoryStat = remember(allMetaRows) {
-        findDetailRow(allMetaRows, "category")
-            ?: findDetailRow(allMetaRows, "type")
+    val categoryStat = remember(detail, allMetaRows) {
+        detail.category.ifBlank {
+            findDetailRow(allMetaRows, "category") ?: findDetailRow(allMetaRows, "type").orEmpty()
+        }.ifBlank { null }
     }
     val addedStat = remember(allMetaRows) {
         findDetailRow(allMetaRows, "added")
@@ -293,6 +301,20 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                             url = detail.imdbUrl,
                                         )
                                     }
+                                    if (detail.freeleech) {
+                                        Surface(
+                                            shape = TbdPillShape,
+                                            color = sem.success.copy(alpha = 0.22f),
+                                        ) {
+                                            Text(
+                                                text = "Freeleech",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFB7F4C8),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
                                     if (state.torrentDetailOffline) {
                                         OfflineChip()
                                     }
@@ -326,8 +348,30 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.semantics { heading() },
                             )
-                            if (detail.imdbRating.isNotBlank()) {
-                                ImdbRatingBadge(rating = detail.imdbRating, url = detail.imdbUrl)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (detail.imdbRating.isNotBlank()) {
+                                    ImdbRatingBadge(rating = detail.imdbRating, url = detail.imdbUrl)
+                                }
+                                if (detail.freeleech) {
+                                    Surface(
+                                        shape = TbdPillShape,
+                                        color = sem.success.copy(alpha = 0.22f),
+                                    ) {
+                                        Text(
+                                            text = "Freeleech",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFB7F4C8),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
+                                if (state.torrentDetailOffline) {
+                                    OfflineChip()
+                                }
                             }
                         }
                     }
@@ -407,6 +451,35 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                 valueColor = scheme.tertiary,
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+                        if (detail.views != null || (detail.seedbonusGifted ?: 0) > 0 || (detail.thanksCount ?: 0) > 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                detail.views?.let { v ->
+                                    DetailStatCell(
+                                        label = "Views",
+                                        value = v.toString(),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if ((detail.seedbonusGifted ?: 0) > 0) {
+                                    DetailStatCell(
+                                        label = "SB Gifted",
+                                        value = detail.seedbonusGifted.toString(),
+                                        valueColor = scheme.primary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if ((detail.thanksCount ?: 0) > 0) {
+                                    DetailStatCell(
+                                        label = "Thanks",
+                                        value = detail.thanksCount.toString(),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
                         }
 
                         detail.uploader?.let { uploader ->
@@ -938,6 +1011,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                     ) {
                         ExpressiveAvatar(
                             label = comment.author,
+                            imageUrl = comment.avatarUrl,
                             size = 34.dp,
                             shape = OrganicShape.SQUIRCLE,
                             containerColor = scheme.primaryContainer,

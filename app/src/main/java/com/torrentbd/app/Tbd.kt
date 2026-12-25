@@ -643,6 +643,17 @@ data class TorrentDetail(
     val uploader: UploaderInfo? = null,
     /** Participation state: bookmark flag, content id, available action buttons. */
     val action: TorrentActionInfo = TorrentActionInfo(),
+    val seeders: Int? = null,
+    val leechers: Int? = null,
+    val completed: Int? = null,
+    val sizeText: String = "",
+    val category: String = "",
+    val freeleech: Boolean = false,
+    val views: Int? = null,
+    val seedbonusGifted: Int? = null,
+    val thanksCount: Int? = null,
+    val commentsCount: Int? = null,
+    val errorMessage: String = "",
 )
 
 /** A card from the site home page's "Exclusives" carousel. */
@@ -733,6 +744,7 @@ data class CommentItem(
     val rank: String = "",
     val time: String = "",
     val body: String = "",
+    val avatarUrl: String = "",
 )
 
 data class CommentPage(
@@ -996,30 +1008,48 @@ object TbdParser {
         val title = link.text().trim()
         if (title.isEmpty()) return null
 
+        val detailHref = link.attr("href")
         val downloadHref = row.selectFirst("a[href^='download.php']")?.attr("href").orEmpty()
-        val id = Regex("id=(\\d+)").find(downloadHref)?.groupValues?.get(1).orEmpty()
+        val id = Regex("id=(\\d+)").find(detailHref)?.groupValues?.get(1)
+            ?: Regex("id=(\\d+)").find(downloadHref)?.groupValues?.get(1)
+            ?: ""
 
         val size = clean(
-            row.selectFirst("div[title='File Size']")
-                ?.text()
+            row.selectFirst("div[title='File Size']")?.text()
+                ?: row.selectFirst(".thc.size")?.text()
         )
 
         val uploaderBlock = row.selectFirst("div.uploaded-by")
-        val uploader = uploaderBlock?.selectFirst("a")?.text().orEmpty()
+        val uploader = uploaderBlock?.selectFirst("a")?.text()?.trim().orEmpty().ifEmpty {
+            if (uploaderBlock?.text()?.contains("Anonymous", ignoreCase = true) == true) "Anonymous" else ""
+        }
         val added = uploaderBlock?.selectFirst("span[title]")?.attr("title").orEmpty()
 
         val freeleech = row.select("img").any {
-            it.attr("title").startsWith("FreeLeech") || it.attr("src").contains("free.gif")
+            val alt = it.attr("alt")
+            val ttl = it.attr("title")
+            val src = it.attr("src")
+            (it.hasClass("rel-icon") && alt.equals("FL", ignoreCase = true)) ||
+                ttl.startsWith("FreeLeech", ignoreCase = true) ||
+                alt.equals("Freeleech", ignoreCase = true) ||
+                src.contains("free.gif", ignoreCase = true)
         }
+
+        val seedText = row.selectFirst(".thc.seed")?.text()
+            ?: row.selectFirst("div[title='Seeders online']")?.text()
+        val leechText = row.selectFirst(".thc.leech")?.text()
+            ?: row.selectFirst("div[title='Leechers']")?.text()
+        val completedText = row.selectFirst(".thc.completed")?.text()
+            ?: row.selectFirst("div[title='Total completed']")?.text()
 
         return Torrent(
             id = id,
             title = title,
             category = row.selectFirst("img.cat-pic-img")?.attr("title").orEmpty(),
             size = size,
-            seeders = digits(row.selectFirst("div[title='Seeders online']")?.text()),
-            leechers = digits(row.selectFirst("div[title='Leechers']")?.text()),
-            completed = digits(row.selectFirst("div[title='Total completed']")?.text()),
+            seeders = digits(seedText),
+            leechers = digits(leechText),
+            completed = digits(completedText),
             uploader = uploader,
             added = added,
             freeleech = freeleech,
@@ -1530,12 +1560,45 @@ object TbdParser {
 
     // ---- one torrent ----
 
+    /** Lightweight poster extractor used by Discover thumbnail hydration. */
+    fun parseTorrentPoster(html: String): String {
+        val doc = Jsoup.parse(html)
+        val img = doc.selectFirst("img.pposter") ?: return ""
+        val raw = img.attr("data-src-og")
+            .ifBlank { img.attr("data-src") }
+            .ifBlank { img.attr("src") }
+            .trim()
+        if (raw.isEmpty()) return ""
+        val lower = raw.lowercase()
+        if (lower.startsWith("data:") || lower.contains("transparent-sq") || lower.contains("default_avatar")) {
+            return ""
+        }
+        return Tbd.absoluteUrl(raw)
+    }
+
     fun parseTorrentDetail(html: String, id: String, descriptionHtml: String = ""): TorrentDetail {
         val doc = Jsoup.parse(html)
 
+        val pageTitle = doc.title().trim()
+        if (pageTitle.startsWith("Error", ignoreCase = true)) {
+            val err = cleanText(doc.selectFirst("div.error, .error")?.text().orEmpty())
+                .ifBlank { "This torrent is unavailable." }
+            return TorrentDetail(
+                id = id,
+                title = err,
+                posterUrl = "",
+                info = emptyList(),
+                files = emptyList(),
+                downloadId = id,
+                errorMessage = err,
+            )
+        }
+
         val info = parseTorrentInfo(doc)
 
-        val files = doc.select("table.striped tr").drop(1).mapNotNull { row ->
+        val fileRows = doc.select("#files table tr").takeIf { it.isNotEmpty() }
+            ?: doc.select("table.striped tr")
+        val files = fileRows.drop(1).mapNotNull { row ->
             val cells = row.children().toList().filter { it.tagName() == "td" }
             if (cells.size < 2) {
                 null
@@ -1552,7 +1615,17 @@ object TbdParser {
             .orEmpty()
             .ifEmpty { id }
 
-        val poster = doc.selectFirst("img.pposter")?.attr("src").orEmpty()
+        val posterNode = doc.selectFirst("img.pposter")
+        val poster = posterNode?.let {
+            it.attr("data-src-og").ifBlank { it.attr("data-src") }.ifBlank { it.attr("src") }.trim()
+        }.orEmpty().let { raw ->
+            val lower = raw.lowercase()
+            if (raw.isEmpty() || lower.startsWith("data:") || lower.contains("transparent-sq") || lower.contains("default_avatar")) {
+                ""
+            } else {
+                Tbd.absoluteUrl(raw)
+            }
+        }
 
         // The description (MediaInfo, screenshots, notes) is not in the page HTML: the site
         // injects it from ajloaddescr.php. Fall back to an inline container if one exists.
@@ -1568,6 +1641,34 @@ object TbdParser {
         val description = descRoot?.let(::describeBlock).orEmpty()
         val mediaInfo = descRoot?.let(::parseMediaInfo).orEmpty()
         val screenshots = descRoot?.let { collectScreenshots(it, poster) }.orEmpty()
+
+        // Swarm counters live in div.inline-item[data-tooltip=...] on 100% of valid detail pages.
+        fun swarmCounter(tooltip: String): Int? = doc.selectFirst("div.inline-item[data-tooltip='$tooltip']")
+            ?.text()
+            ?.let { digitsNullable(it) }
+        val seeders = swarmCounter("Seeders")
+        val leechers = swarmCounter("Leechers")
+        val completed = swarmCounter("Times Completed")
+
+        val views = doc.selectFirst("[data-tooltip='Views']")?.text()?.let { digitsNullable(it) }
+        val seedbonusGifted = doc.selectFirst("#sbgift-counter")?.text()?.let { digitsNullable(it) }
+        val commentsCount = doc.selectFirst("#comments-counter")?.text()?.let { digitsNullable(it) }
+        val thanksCount = doc.select("#thanks-container span").mapNotNull { span ->
+            cleanText(span.text()).trim(',', '.', ' ').takeIf { it.isNotEmpty() }
+        }.takeIf { doc.selectFirst("#thanks-container") != null }?.size
+
+        val freeleech = doc.selectFirst("#fl-disclaimer") != null ||
+            doc.select("table.torrent-info img").any { img ->
+                img.attr("src").contains("free.gif", ignoreCase = true) ||
+                    img.attr("alt").equals("Freeleech", ignoreCase = true) ||
+                    img.attr("title").contains("Freeleech", ignoreCase = true)
+            }
+
+        val sizeText = info.firstOrNull { it.first.equals("Size", ignoreCase = true) }?.second.orEmpty()
+        val category = info.firstOrNull { it.first.equals("Category", ignoreCase = true) }?.second.orEmpty()
+
+        val headingTitle = cleanText(doc.selectFirst("div.content-title h6")?.text().orEmpty())
+            .ifBlank { pageTitle.removeSuffix(" - TorrentBD").trim() }
 
         // Ratings block beside the poster: IMDb, Rotten Tomatoes, Metacritic, TMDb, TBD users.
         val db = doc.selectFirst(".timdb")
@@ -1660,7 +1761,7 @@ object TbdParser {
 
         return TorrentDetail(
             id = id,
-            title = doc.title().removeSuffix(" - TorrentBD").trim(),
+            title = headingTitle,
             posterUrl = poster,
             info = info,
             files = files,
@@ -1678,8 +1779,21 @@ object TbdParser {
             ratingLinks = ratingLinks,
             uploader = parseUploader(doc),
             action = ParticipateParser.parseTorrentAction(html),
+            seeders = seeders,
+            leechers = leechers,
+            completed = completed,
+            sizeText = sizeText,
+            category = category,
+            freeleech = freeleech,
+            views = views,
+            seedbonusGifted = seedbonusGifted,
+            thanksCount = thanksCount,
+            commentsCount = commentsCount,
         )
     }
+
+    private fun digitsNullable(raw: String?): Int? =
+        raw?.let { Regex("(\\d[\\d,]*)").find(it)?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull() }
 
     /** Reads the Uploaded row: uploader link, rank, reputation points and release badges. */
     private fun parseUploader(doc: Document): UploaderInfo? {
@@ -1925,9 +2039,11 @@ object TbdParser {
                     lower.startsWith("/") || lower.startsWith("//"))
             ) return
             if (lower.contains("logo") || lower.contains("icon") || lower.contains("flag") ||
-                lower.contains("smiley") || lower.contains("avatar") || lower.contains("free.gif") ||
+                lower.contains("smiley") || lower.contains("smilies") || lower.contains("emoticon") ||
+                lower.contains("avatar") || lower.contains("free.gif") ||
                 lower.contains("internal") || lower.contains("banner") || lower.contains("button") ||
-                lower.contains("sprite") || lower.endsWith(".svg")
+                lower.contains("sprite") || lower.endsWith(".svg") ||
+                STATIC_TEMPLATE_HASH.containsMatchIn(lower)
             ) return
             if (posterPath.isNotBlank() && value.contains(posterPath)) return
             found += Tbd.absoluteUrl(value)
@@ -1980,6 +2096,7 @@ object TbdParser {
         return found.take(12)
     }
 
+    private val STATIC_TEMPLATE_HASH = Regex("static\\.torrentbd\\.net/[0-9a-f]{32}\\.")
     private val MEDIAINFO_MARKER = Regex(
         "(?i)\\b(complete name|format profile|codec id|file size|overall bit rate|encoded date|" +
             "writing library|stream size|frame rate|bit rate|duration|encoding settings|" +
@@ -2187,9 +2304,15 @@ object TbdParser {
         val hasProfile = primary.username.isNotEmpty() || primary.rows.isNotEmpty() ||
             primary.extra.isNotEmpty()
         if (!hasProfile) return parseAccountRoot(doc, expectedUserId)
-        // If viewing own profile, merge any missing Uploaded/Downloaded/Ratio/Seedbonus rows
-        // from the sidebar quick card (#left-block) without overwriting main content values.
-        if (expectedUserId.isBlank()) {
+
+        // Merge #left-block quick card stats when viewing own profile (either no expectedUserId
+        // was passed, or expectedUserId matches the sidebar's own profile link ID).
+        val ownId = doc.selectFirst("#left-block a.accc-btn[href*='account-details.php?id=']")
+            ?.attr("href")
+            ?.let { Regex("id=(\\d+)").find(it)?.groupValues?.get(1) }
+            .orEmpty()
+        val isOwnProfile = expectedUserId.isBlank() || (ownId.isNotEmpty() && ownId == expectedUserId.trim())
+        if (isOwnProfile) {
             val fallback = parseAccountRoot(doc, expectedUserId)
             val existingRowKeys = primary.rows.map { it.first.lowercase() }.toSet()
             val mergedRows = primary.rows + fallback.rows.filter { (k, _) ->
@@ -2205,7 +2328,7 @@ object TbdParser {
                 avatarUrl = primary.avatarUrl.ifBlank { fallback.avatarUrl },
                 rows = mergedRows,
                 extra = mergedExtra,
-                userId = primary.userId.ifBlank { fallback.userId },
+                userId = primary.userId.ifBlank { fallback.userId }.ifBlank { ownId },
             )
         }
         return primary
@@ -2265,9 +2388,24 @@ object TbdParser {
         val avatar = avatarNode?.let {
             val og = it.attr("data-src-og").trim()
             if (og.isNotEmpty()) og else it.attr("src").trim()
-        }.orEmpty().let { if (it.contains("transparent-sq")) "" else Tbd.absoluteUrl(it) }
+        }.orEmpty().let { raw ->
+            val lower = raw.lowercase()
+            if (raw.isEmpty() || lower.contains("transparent-sq") || lower.contains("default_avatar")) {
+                ""
+            } else {
+                Tbd.absoluteUrl(raw)
+            }
+        }
 
-        val rows = table?.select("tr")?.mapNotNull { row ->
+        val middleStats = root.select(".crc-wrapper[title]").mapNotNull { wrap ->
+            val titleAttr = clean(wrap.attr("title"))
+            val label = titleAttr.substringBefore(':').trim()
+            val value = clean(wrap.selectFirst(".cr-value")?.text())
+                .ifBlank { titleAttr.substringAfter(':', "").trim() }
+            if (label.isEmpty() || value.isEmpty() || value == "...") null else label to value
+        }
+
+        val tableRows = table?.select("tr")?.mapNotNull { row ->
             val cells = row.select("td")
             if (cells.size < 2) return@mapNotNull null
             val label = clean(cells[0].text())
@@ -2276,14 +2414,27 @@ object TbdParser {
             // The Activity row carries "↑ ... ↓ ..." placeholders filled in by AJAX.
             if (value.contains("...")) value = value.replace("...", "–")
             label to value
-        }.orEmpty().distinctBy { it.first }
+        }.orEmpty()
 
-        val extra = root.select(".cr-wrapper").mapNotNull { block ->
+        val rows = (middleStats + tableRows).distinctBy { it.first.lowercase() }
+
+        val shortLinks = root.select(".short-links").mapNotNull { block ->
+            val counter = block.selectFirst(".short-link-counter") ?: return@mapNotNull null
+            val value = clean(counter.text())
+            val copy = block.clone()
+            copy.select(".short-link-counter").remove()
+            val label = clean(copy.text()).trimEnd(':').trim()
+            if (label.isEmpty() || value.isEmpty()) null else label to value
+        }
+
+        val generalExtra = root.select(".cr-wrapper").mapNotNull { block ->
             val label = clean(block.selectFirst(".cr-label")?.text())
             val raw = clean(block.selectFirst(".cr-value")?.text())
             val value = raw.removePrefix(":").trim()
             if (label.isEmpty() || value.isEmpty() || value == "-") null else label to value
-        }.distinctBy { it.first }
+        }
+
+        val extra = (shortLinks + generalExtra).distinctBy { it.first.lowercase() }
 
         val userId = expectedUserId.trim().ifEmpty {
             sequenceOf(
@@ -2865,6 +3016,10 @@ object TbdParser {
             val timeNode = container.selectFirst(
                 ".notification-time, .notif-time, time, .time, .date, .text-muted, .muted, .small",
             )
+            val tableTimeFallback = if (container.tagName() == "tr") {
+                val cells = container.children().toList().filter { it.tagName() == "td" }
+                if (cells.size >= 2) clean(cells.last().text()) else ""
+            } else ""
             val timeValue = timeNode?.let { node ->
                 clean(node.attr("datetime").ifBlank { node.attr("title") }).ifEmpty { clean(node.text()) }
             }.orEmpty().ifEmpty {
@@ -2872,12 +3027,13 @@ object TbdParser {
                     "\\b(?:\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{4}|\\d{4}-\\d{2}-\\d{2}|" +
                         "\\d+\\s+(?:sec|secs|second|seconds|min|mins|minute|minutes|hour|hours|day|days|week|weeks|month|months)\\s+ago)\\b",
                 ).find(container.text())?.value.orEmpty()
-            }
+            }.ifEmpty { tableTimeFallback }
             val cls = (container.className() + " " +
                 container.select(".unread, .notif-unread, .mark-unread").joinToString(" ") { it.className() })
                 .lowercase()
             val unread = cls.contains("unread") || cls.contains("notif-new") ||
-                container.select(".badge, .unread, .dot, .notif-new").isNotEmpty()
+                container.select(".badge, .unread, .dot, .notif-new").isNotEmpty() ||
+                container.attr("style").contains("bold", ignoreCase = true)
             val lower = href.lowercase()
             val kind = when {
                 lower.contains("viewtopic") -> "Topic"
@@ -2910,10 +3066,11 @@ object TbdParser {
     fun parseComments(html: String, page: Int): CommentPage {
         val doc = Jsoup.parse(html)
         val root = doc.selectFirst(
-            "#comments, .comments, #comment-container, .comment-list, .comments-list, #comment-section",
+            "#comments-container, #comments, .comments, #comment-container, .comment-list, .comments-list, #comment-section",
         ) ?: doc.body()
 
         val selectorSets = listOf(
+            ".ccomment-item",
             ".comment-item, .comment-block",
             ".comment, .comment-row",
             ".post-container, .media",
@@ -2921,7 +3078,7 @@ object TbdParser {
         fun usable(el: Element): Boolean =
             clean(el.text()).length > 8 &&
                 (el.selectFirst("a[href*='account-details']") != null ||
-                    el.selectFirst(".comment-body, .comment-text, .comment-content, .body, p") != null)
+                    el.selectFirst(".comment-body .w-100c, .comment-body, .comment-text, .comment-content, .body, p") != null)
 
         val raw: List<Element> = selectorSets.firstNotNullOfOrNull { selector ->
             root.select(selector).toList().filter(::usable).takeIf { it.isNotEmpty() }
@@ -2930,31 +3087,67 @@ object TbdParser {
         }
 
         val items = raw.mapIndexedNotNull { index, el ->
-            val authorLink = el.selectFirst("a[href*='account-details']")
-            val author = clean(authorLink?.selectFirst(".tbdrank")?.text() ?: authorLink?.text())
+            val authorLink = el.selectFirst(".comment-header a[href*='account-details']")
+                ?: el.selectFirst("a[href*='account-details']")
+            val rankSpan = authorLink?.selectFirst(".tbdrank")
+            val author = clean(rankSpan?.text() ?: authorLink?.text())
             val userId = Regex("id=(\\d+)").find(authorLink?.attr("href").orEmpty())
                 ?.groupValues?.get(1).orEmpty()
-            val authorNode = authorLink
-            val rank = el.select(
-                ".poster-rank, .user-rank, .rank, .rank-text, .user-title, .tbdrank",
-            ).toList().firstOrNull {
-                it !== authorNode && !clean(it.text()).equals(author, ignoreCase = true) &&
-                    it !in authorLink?.select(".tbdrank")?.toList().orEmpty()
-            }?.let { clean(it.text()) }.orEmpty()
-            val timeNode = el.selectFirst("time, .comment-time, .time, .date, .posted-on, .post-date, [title]")
+
+            val rankFromClass = rankSpan?.className().orEmpty()
+                .split(Regex("\\s+"))
+                .firstOrNull { it.isNotBlank() && it != "tbdrank" }
+                ?.split('-', '_')
+                ?.filter { it.isNotBlank() }
+                ?.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+                .orEmpty()
+            val rank = rankFromClass.ifEmpty {
+                el.select(".poster-rank, .user-rank, .rank, .rank-text, .user-title, .tbdrank")
+                    .toList().firstOrNull {
+                        it !== authorLink && it !== rankSpan &&
+                            !clean(it.text()).equals(author, ignoreCase = true) &&
+                            it !in authorLink?.select(".tbdrank")?.toList().orEmpty()
+                    }?.let { clean(it.text()) }.orEmpty()
+            }
+
+            val avatarUrl = el.selectFirst("img.poster-avatar")?.let { img ->
+                img.attr("data-src-og").ifBlank { img.attr("data-src") }.ifBlank { img.attr("src") }.trim()
+            }.orEmpty().let { rawUrl ->
+                val lower = rawUrl.lowercase()
+                if (rawUrl.isEmpty() || lower.startsWith("data:") || lower.contains("transparent-sq") || lower.contains("default_avatar")) {
+                    ""
+                } else {
+                    Tbd.absoluteUrl(rawUrl)
+                }
+            }
+
+            val timeNode = el.selectFirst(".comment-posted-on, time, .comment-time, .time, .date, .posted-on, .post-date")
             val time = timeNode?.let {
                 clean(it.attr("datetime").ifBlank { it.attr("title") }).ifEmpty { clean(it.text()) }
             }.orEmpty()
-            val bodyNode = el.selectFirst(
-                ".comment-body, .comment-text, .comment-content, .comment-message, .body, .content, p",
-            )
-            var body = bodyNode?.let(::htmlBlockText).orEmpty()
+
+            val bodyNode = el.selectFirst(".comment-body .w-100c")
+                ?: el.selectFirst(".comment-body, .comment-text, .comment-content, .comment-message, .body, .content, p")
+            var body = bodyNode?.let { node ->
+                val copy = node.clone()
+                copy.select(".comment-footer").remove()
+                copy.select("img.emoticon").forEach { img ->
+                    val label = img.attr("alt").ifBlank { img.attr("title") }.trim()
+                    if (label.isNotEmpty()) img.replaceWith(TextNode(" $label "))
+                }
+                htmlBlockText(copy)
+            }.orEmpty()
             if (body.isBlank()) {
                 val copy = el.clone()
                 copy.select(
-                    "a[href*='account-details'], .comment-meta, .comment-author, .comment-actions, " +
-                        ".actions, script, style, .tbdrank, .poster-rank, .user-rank, .rank, img",
+                    "a[href*='account-details'], .comment-header, .comment-footer, .comment-meta, " +
+                        ".comment-author, .comment-actions, .actions, script, style, .tbdrank, " +
+                        ".poster-rank, .user-rank, .rank, img.poster-avatar",
                 ).remove()
+                copy.select("img.emoticon").forEach { img ->
+                    val label = img.attr("alt").ifBlank { img.attr("title") }.trim()
+                    if (label.isNotEmpty()) img.replaceWith(TextNode(" $label "))
+                }
                 body = htmlBlockText(copy)
             }
             if (body.isBlank() && author.isBlank()) return@mapIndexedNotNull null
@@ -2968,6 +3161,7 @@ object TbdParser {
                 rank = rank,
                 time = time,
                 body = body,
+                avatarUrl = avatarUrl,
             )
         }.distinctBy { it.id + "|" + it.author + "|" + it.body.take(80) }
 

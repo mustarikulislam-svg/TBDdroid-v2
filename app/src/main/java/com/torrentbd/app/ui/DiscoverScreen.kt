@@ -113,6 +113,12 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
         if (!state.homeLoaded && !state.homeLoading) vm.loadHomeTorrents(reset = true)
     }
 
+    LaunchedEffect(state.homeTorrents, dataSaver) {
+        if (!dataSaver && state.homeTorrents.isNotEmpty()) {
+            vm.hydrateThumbnails(state.homeTorrents)
+        }
+    }
+
     val exclusives = state.exclusives
     val pagerState = rememberPagerState(pageCount = { maxOf(exclusives.size, 1) })
     val reduced = rememberReducedMotion()

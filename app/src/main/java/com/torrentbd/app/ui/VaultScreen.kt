@@ -121,16 +121,19 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
         profile?.let { it.rows + it.extra }.orEmpty()
     }
     val uploadedStat = remember(allProfileRows) {
-        findVaultStat(allProfileRows, listOf("upload"), listOf("speed", "uploads", "count", "last", "history")) ?: "—"
+        findVaultStat(allProfileRows, listOf("total upload", "uploaded", "upload"), listOf("avg", "speed", "uploads", "count", "last", "history")) ?: "—"
     }
     val downloadedStat = remember(allProfileRows) {
-        findVaultStat(allProfileRows, listOf("download"), listOf("speed", "history", "last", "count")) ?: "—"
+        findVaultStat(allProfileRows, listOf("total download", "downloaded", "download"), listOf("avg", "speed", "history", "last", "count")) ?: "—"
     }
     val ratioStat = remember(allProfileRows) {
         findVaultStat(allProfileRows, listOf("ratio"), emptyList()) ?: "—"
     }
     val repStat = remember(allProfileRows) {
         findVaultStat(allProfileRows, listOf("reputation", "rep"), listOf("report"))
+    }
+    val flTokensStat = remember(allProfileRows) {
+        findVaultStat(allProfileRows, listOf("fl token", "freeleech token"), emptyList())
     }
     val bonusStat = remember(state.seedbonusInfo, allProfileRows, ratioStat) {
         state.seedbonusInfo?.balance?.takeIf { it.isNotBlank() && it != ratioStat }
@@ -227,13 +230,14 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (!repStat.isNullOrBlank() || bonusStat != "—") {
+                            val heroChips = buildList {
+                                if (!repStat.isNullOrBlank()) add("Rep $repStat")
+                                if (bonusStat != "—") add("$bonusStat SB")
+                                if (!flTokensStat.isNullOrBlank()) add("$flTokensStat FL")
+                            }
+                            if (heroChips.isNotEmpty()) {
                                 Text(
-                                    text = buildString {
-                                        if (!repStat.isNullOrBlank()) append("Rep $repStat")
-                                        if (!repStat.isNullOrBlank() && bonusStat != "—") append(" · ")
-                                        if (bonusStat != "—") append("$bonusStat SB")
-                                    },
+                                    text = heroChips.joinToString(" · "),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = MonoFontFamily,
                                     color = scheme.onPrimaryContainer.copy(alpha = 0.82f),
