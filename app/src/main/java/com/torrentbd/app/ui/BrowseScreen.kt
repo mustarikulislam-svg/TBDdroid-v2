@@ -39,9 +39,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -97,6 +99,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
     val reduced = rememberReducedMotion()
     val view = LocalView.current
     var showFilters by remember { mutableStateOf(false) }
+    var torrentGridMode by remember { mutableStateOf(true) }
     val listState = rememberScrollToTopListState()
     val activeChips = activeFilterChips(state.searchFilters, scope)
     val filterCount = activeFilterCount(state.searchFilters, scope)
@@ -460,7 +463,58 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                         fontFamily = MonoFontFamily,
                         color = scheme.onSurfaceVariant,
                     )
-                    if (state.busy) ExpressiveLoader(size = 16.dp, contained = false)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (state.busy) ExpressiveLoader(size = 16.dp, contained = false)
+                        if (scope == Tbd.SearchScope.TORRENTS) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(TbdPillShape)
+                                    .background(scheme.surfaceContainer)
+                                    .padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(if (torrentGridMode) scheme.surfaceContainerLowest else Color.Transparent)
+                                        .clickable {
+                                            view.toggleHaptic()
+                                            torrentGridMode = true
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.GridView,
+                                        contentDescription = "Card view",
+                                        tint = if (torrentGridMode) scheme.primary else scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(if (!torrentGridMode) scheme.surfaceContainerLowest else Color.Transparent)
+                                        .clickable {
+                                            view.toggleHaptic()
+                                            torrentGridMode = false
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ViewAgenda,
+                                        contentDescription = "List view",
+                                        tint = if (!torrentGridMode) scheme.primary else scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -529,7 +583,29 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                 }
             }
 
-            scope == Tbd.SearchScope.TORRENTS -> item("torrentResults") {
+            scope == Tbd.SearchScope.TORRENTS && torrentGridMode -> {
+                itemsIndexed(
+                    state.searchTorrents,
+                    key = { _, torrent -> "tg-${torrent.id}" },
+                ) { index, torrent ->
+                    val resolvedPoster = torrent.posterUrl.ifBlank { state.posterCache[torrent.id].orEmpty() }
+                    val isBookmarked = torrent.id in state.bookmarkedIds
+                    Box(modifier = Modifier.staggeredAppear(index)) {
+                        DiscoverTorrentCard(
+                            torrent = torrent,
+                            posterUrl = resolvedPoster,
+                            bookmarked = isBookmarked,
+                            bookmarkBusy = state.actionBusy == "bookmark:${torrent.id}",
+                            downloading = state.downloadingId == torrent.id,
+                            onOpen = { vm.openTorrent(torrent.id) },
+                            onToggleBookmark = { vm.toggleTorrentBookmark(torrent.id, !isBookmarked) },
+                            onDownload = { vm.download(torrent.id, torrent.title) },
+                        )
+                    }
+                }
+            }
+
+            scope == Tbd.SearchScope.TORRENTS -> item("torrentResultsList") {
                 Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = scheme.surfaceContainerLowest,
@@ -539,112 +615,18 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                 ) {
                     Column {
                         state.searchTorrents.forEachIndexed { idx, torrent ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        view.tickHaptic()
-                                        vm.openTorrent(torrent.id)
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                val resolvedPoster = torrent.posterUrl.ifBlank { state.posterCache[torrent.id].orEmpty() }
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 64.dp, height = 48.dp)
-                                        .clip(RoundedCornerShape(14.dp)),
-                                ) {
-                                    if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
-                                        val context = LocalContext.current
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(context)
-                                                .data(resolvedPoster)
-                                                .crossfade(true)
-                                                .build(),
-                                            imageLoader = TbdImages.loader(context),
-                                            contentDescription = torrent.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else {
-                                        ExpressiveCategoryPoster(
-                                            category = torrent.category,
-                                            seedKey = torrent.id.ifBlank { torrent.title },
-                                            compact = true,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    }
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    Text(
-                                        text = torrent.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = scheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = listOfNotNull(
-                                                torrent.category.takeIf { it.isNotBlank() },
-                                                torrent.size.takeIf { it.isNotBlank() },
-                                            ).joinToString(" · "),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontFamily = MonoFontFamily,
-                                            color = scheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = "${torrent.seeders} S",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontFamily = MonoFontFamily,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = sem.success,
-                                        )
-                                        if (torrent.freeleech) {
-                                            Text(
-                                                text = "FL",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = scheme.tertiary,
-                                            )
-                                        }
-                                    }
-                                }
-                                val downloading = state.busy && state.downloadingId == torrent.id
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(scheme.primaryContainer)
-                                        .clickable(enabled = !downloading) {
-                                            view.confirmHaptic()
-                                            vm.download(torrent.id, torrent.title)
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (downloading) {
-                                        ExpressiveLoader(size = 16.dp, color = scheme.onPrimaryContainer, contained = false)
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Download,
-                                            contentDescription = "Download",
-                                            tint = scheme.onPrimaryContainer,
-                                            modifier = Modifier.size(17.dp),
-                                        )
-                                    }
-                                }
-                            }
+                            val resolvedPoster = torrent.posterUrl.ifBlank { state.posterCache[torrent.id].orEmpty() }
+                            val isBookmarked = torrent.id in state.bookmarkedIds
+                            DiscoverTorrentListRow(
+                                torrent = torrent,
+                                posterUrl = resolvedPoster,
+                                bookmarked = isBookmarked,
+                                bookmarkBusy = state.actionBusy == "bookmark:${torrent.id}",
+                                downloading = state.downloadingId == torrent.id,
+                                onOpen = { vm.openTorrent(torrent.id) },
+                                onToggleBookmark = { vm.toggleTorrentBookmark(torrent.id, !isBookmarked) },
+                                onDownload = { vm.download(torrent.id, torrent.title) },
+                            )
                             if (idx != state.searchTorrents.lastIndex) {
                                 HorizontalDivider(
                                     color = scheme.outlineVariant.copy(alpha = 0.28f),

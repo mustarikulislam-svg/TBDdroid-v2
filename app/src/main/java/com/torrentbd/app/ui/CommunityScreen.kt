@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.MailOutline
-import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,32 +35,42 @@ import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.UiState
 
 /**
- * Unified Community Hub matching CommunityView.tsx:
- * Forums | Requests | Mailbox connected pill switcher with live badges and expressive spring transitions.
+ * Unified Community Hub: Forums and Private Mailbox only, with live unread badge
+ * and automatic bottom-bar hiding during immersive Mailbox chat/compose views.
  */
 @Composable
 fun CommunityScreen(state: UiState, vm: MainViewModel) {
     val scheme = MaterialTheme.colorScheme
     val reduced = rememberReducedMotion()
     var section by remember { mutableIntStateOf(0) }
-    var hideHeader by remember { mutableStateOf(false) }
+    var hideChrome by remember { mutableStateOf(false) }
 
-    LaunchedEffect(section) {
-        if (section != 2) hideHeader = false
-        when (section) {
-            0 -> if (!state.forumsLoaded && !state.forumsLoading) vm.loadForums()
-            1 -> if (state.requests.isEmpty() && !state.requestsLoading) vm.loadRequests(reset = true)
-            2 -> if (!state.mailboxLoaded && !state.mailboxLoading) vm.loadMailbox()
+    DisposableEffect(Unit) {
+        onDispose {
+            vm.setHideBottomBar(false)
         }
     }
 
-    val openRequestsCount = state.requests.size
+    LaunchedEffect(section) {
+        if (section != 1) {
+            hideChrome = false
+            vm.setHideBottomBar(false)
+        }
+        when (section) {
+            0 -> if (!state.forumsLoaded && !state.forumsLoading) vm.loadForums()
+            1 -> if (!state.mailboxLoaded && !state.mailboxLoading) vm.loadMailbox()
+        }
+    }
+
+    LaunchedEffect(hideChrome, section) {
+        vm.setHideBottomBar(section == 1 && hideChrome)
+    }
+
     val unreadMailCount = state.mailboxThreads.count { it.unread }
-    val options = remember(openRequestsCount, unreadMailCount) {
+    val options = remember(unreadMailCount) {
         listOf(
             ConnectedOption(0, "Forums", Icons.Outlined.Forum),
-            ConnectedOption(1, "Requests", Icons.Outlined.PostAdd, badge = openRequestsCount),
-            ConnectedOption(2, "Mailbox", Icons.Outlined.MailOutline, badge = unreadMailCount),
+            ConnectedOption(1, "Mailbox", Icons.Outlined.MailOutline, badge = unreadMailCount),
         )
     }
 
@@ -68,9 +78,9 @@ fun CommunityScreen(state: UiState, vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background),
-        verticalArrangement = Arrangement.spacedBy(if (hideHeader) 0.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (hideChrome) 0.dp else 14.dp),
     ) {
-        if (!hideHeader) {
+        if (!hideChrome) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -85,7 +95,7 @@ fun CommunityScreen(state: UiState, vm: MainViewModel) {
                         color = scheme.onBackground,
                     )
                     Text(
-                        text = "Forums, bounty requests, and private mailbox in one calm space",
+                        text = "Forums and private mailbox in one calm space",
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
@@ -119,12 +129,11 @@ fun CommunityScreen(state: UiState, vm: MainViewModel) {
             Box(modifier = Modifier.fillMaxSize()) {
                 when (target) {
                     0 -> ForumsScreen(state, vm, embedded = true)
-                    1 -> RequestsScreen(state, vm, embedded = true)
                     else -> MailboxScreen(
                         state = state,
                         vm = vm,
                         embedded = true,
-                        onSubViewChanged = { active -> hideHeader = active },
+                        onSubViewChanged = { active -> hideChrome = active },
                     )
                 }
             }

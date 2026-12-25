@@ -229,6 +229,9 @@ fun rememberScrollToTopScrollState(): ScrollState {
 
 private suspend fun LazyListState.glideToTop() {
     if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) return
+    if (firstVisibleItemIndex > 12) {
+        scrollToItem(12)
+    }
     val visible = layoutInfo.visibleItemsInfo
     val average = if (visible.isEmpty()) {
         0f
@@ -237,8 +240,10 @@ private suspend fun LazyListState.glideToTop() {
     }
     val distance = firstVisibleItemIndex * average + firstVisibleItemScrollOffset
     if (distance > 0f) {
-        val duration = (distance / 7.5f).toInt().coerceIn(280, 680)
-        animateScrollBy(-distance, tween(durationMillis = duration, easing = FastOutSlowInEasing))
+        val duration = (distance / 7.5f).toInt().coerceIn(240, 560)
+        runCatching {
+            animateScrollBy(-distance, tween(durationMillis = duration, easing = FastOutSlowInEasing))
+        }
     }
     if (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0) {
         animateScrollToItem(0)

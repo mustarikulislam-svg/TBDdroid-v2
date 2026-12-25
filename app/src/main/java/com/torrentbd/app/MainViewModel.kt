@@ -284,6 +284,11 @@ data class UiState(
     val userClassesLoading: Boolean = false,
     val teams: List<TeamInfo>? = null,
     val teamsLoading: Boolean = false,
+    val guideRules: ReferenceDoc? = null,
+    val guideRulesLoading: Boolean = false,
+    val guideFaq: ReferenceDoc? = null,
+    val guideFaqLoading: Boolean = false,
+    val hideBottomBar: Boolean = false,
 
     // settings / update
     val dataSaver: Boolean = false,
@@ -334,6 +339,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingDeepLink: DeepDestination? = null
     private val posterAttempted = mutableSetOf<String>()
     private var posterHydrateJob: Job? = null
+    private var posterHydrateIds: Set<String> = emptySet()
 
     private fun readPosterCache(): Map<String, String> = runCatching {
         val raw = prefs.getString("poster_cache", "").orEmpty()
@@ -388,10 +394,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .distinctBy { it.id }
             .take(limit)
         if (targets.isEmpty()) return
-        val prev = posterHydrateJob
+        val targetIds = targets.map { it.id }.toSet()
+        // If the exact same batch is already running, let it finish instead of restarting.
+        if (posterHydrateJob?.isActive == true && targetIds == posterHydrateIds) return
+        // Cancel stale hydration from previous filter (e.g. All -> Staff Picks) so new thumbnails load immediately.
+        posterHydrateJob?.cancel()
+        posterHydrateIds = targetIds
         posterHydrateJob = viewModelScope.launch {
-            prev?.join()
-            val sem = Semaphore(3)
+            val sem = Semaphore(5)
             val pendingBatch = mutableMapOf<String, String>()
             val jobs = targets.map { torrent ->
                 async {
@@ -404,7 +414,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 synchronized(pendingBatch) {
                                     pendingBatch[torrent.id] = url
                                 }
-                                // Stream every resolved poster immediately so thumbnails pop in live.
                                 val snapshot = synchronized(pendingBatch) {
                                     val copy = pendingBatch.toMap()
                                     pendingBatch.clear()
@@ -415,7 +424,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 }
                             }
                         }
-                        delay(80L)
+                        delay(30L)
                     }
                 }
             }
@@ -428,6 +437,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (tail.isNotEmpty()) {
                 state = state.copy(posterCache = mergeAndPersistPosters(tail))
             }
+            if (posterHydrateIds == targetIds) posterHydrateIds = emptySet()
         }
     }
 
@@ -721,18 +731,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- tabs
 
+    fun setHideBottomBar(hide: Boolean) {
+        if (state.hideBottomBar != hide) {
+            state = state.copy(hideBottomBar = hide)
+        }
+    }
+
     fun selectTab(index: Int) {
         if (state.tab == index) {
+            state = state.copy(hideBottomBar = false)
             when (index) {
                 0 -> {
                     loadExclusives(force = true)
                     loadHomeTorrents(reset = true, keepContent = true)
+                    if (state.bookmarks == null && !state.bookmarksLoading) loadBookmarks()
                 }
                 1 -> search(reset = true, keepContent = true)
                 2 -> loadForums(force = true)
                 3 -> {
                     loadProfile(force = true)
                     if (state.hnr == null && !state.hnrLoading) loadHnr()
+                    if (state.bookmarks == null && !state.bookmarksLoading) loadBookmarks()
                 }
             }
             return
@@ -740,18 +759,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         state = state.copy(
             tab = index,
             showProfile = false,
+            hideBottomBar = false,
         )
         when (index) {
             0 -> {
                 if (state.exclusives.isEmpty() && !state.exclusivesLoading) loadExclusives()
                 if (state.homeTorrents.isEmpty() && !state.homeLoading) loadHomeTorrents(reset = true)
                 if (state.profile == null && !state.profileLoading) loadProfile()
+                if (state.bookmarks == null && !state.bookmarksLoading) loadBookmarks()
             }
             1 -> if (!state.busy && !state.searched) search(reset = true)
             2 -> if (!state.forumsLoaded && !state.forumsLoading) loadForums()
             3 -> {
                 if (state.profile == null && !state.profileLoading) loadProfile()
                 if (state.hnr == null && !state.hnrLoading) loadHnr()
+                if (state.bookmarks == null && !state.bookmarksLoading) loadBookmarks()
             }
             else -> Unit
         }
@@ -857,6 +879,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!reset && (state.homeLoading || !state.homeHasNext)) return
         if (reset) {
             homeJob?.cancel()
+            posterHydrateJob?.cancel()
+            posterHydrateIds = emptySet()
             homeToken++
         }
         val token = homeToken
@@ -2566,6 +2590,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun loadGuide(kind: Tbd.ReferenceKind, force: Boolean = false) {
+        when (kind) {
+            Tbd.ReferenceKind.RULES -> {
+                if (state.guideRulesLoading || (!force && state.guideRules != null)) return
+                state = state.copy(guideRulesLoading = true)
+                viewModelScope.launch {
+                    runCatching { session.reference(kind) }
+                        .onSuccess { doc ->
+                            cacheReference(kind, doc)
+                            state = state.copy(
+                                guideRules = doc,
+                                guideRulesLoading = false,
+                                cacheSize = computeCacheSize(),
+                            )
+                        }
+                        .onFailure { failure ->
+                            val cached = readCachedReference(kind)
+                            state = state.copy(
+                                guideRules = cached ?: state.guideRules,
+                                guideRulesLoading = false,
+                            )
+                            if (cached == null) report(failure)
+                        }
+                }
+            }
+            Tbd.ReferenceKind.FAQ -> {
+                if (state.guideFaqLoading || (!force && state.guideFaq != null)) return
+                state = state.copy(guideFaqLoading = true)
+                viewModelScope.launch {
+                    runCatching { session.reference(kind) }
+                        .onSuccess { doc ->
+                            cacheReference(kind, doc)
+                            state = state.copy(
+                                guideFaq = doc,
+                                guideFaqLoading = false,
+                                cacheSize = computeCacheSize(),
+                            )
+                        }
+                        .onFailure { failure ->
+                            val cached = readCachedReference(kind)
+                            state = state.copy(
+                                guideFaq = cached ?: state.guideFaq,
+                                guideFaqLoading = false,
+                            )
+                            if (cached == null) report(failure)
+                        }
+                }
+            }
+            else -> Unit
+        }
+    }
+
     fun closeOverlay() {
         when (val overlay = state.overlay) {
             is Overlay.ReferenceArticle -> {
@@ -2631,19 +2707,85 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleTorrentBookmark(id: String, add: Boolean) {
         if (id.isBlank() || state.actionBusy.isNotBlank()) return
+        val candidateTorrent: Torrent? = if (add) {
+            state.homeTorrents.firstOrNull { it.id == id }
+                ?: state.searchTorrents.firstOrNull { it.id == id }
+                ?: state.torrentDetail?.takeIf { it.id == id }?.let { detail ->
+                    Torrent(
+                        id = detail.id,
+                        title = detail.title,
+                        category = detail.category,
+                        size = detail.sizeText,
+                        seeders = detail.seeders ?: 0,
+                        leechers = detail.leechers ?: 0,
+                        completed = detail.completed ?: 0,
+                        uploader = detail.uploader?.name.orEmpty(),
+                        added = "",
+                        freeleech = detail.freeleech,
+                        posterUrl = detail.posterUrl.ifBlank { state.posterCache[id].orEmpty() },
+                    )
+                }
+                ?: state.exclusives.firstOrNull { it.id == id }?.let { ex ->
+                    Torrent(
+                        id = ex.id,
+                        title = ex.title,
+                        category = "Exclusive",
+                        size = ex.size,
+                        seeders = ex.seeders,
+                        leechers = ex.leechers,
+                        completed = 0,
+                        uploader = "",
+                        added = "",
+                        freeleech = false,
+                        posterUrl = ex.posterUrl.ifBlank { state.posterCache[id].orEmpty() },
+                    )
+                }
+        } else null
         launchWrite(
             onStart = { state = state.copy(actionBusy = "bookmark:$id") },
             onFinish = { state = state.copy(actionBusy = "") },
             call = { session.setTorrentBookmark(id, add) },
         ) {
+            val currentBookmarks = state.bookmarks ?: BookmarksPage()
+            val updatedTorrents = if (add) {
+                if (candidateTorrent != null) {
+                    (listOf(candidateTorrent) + currentBookmarks.torrents).distinctBy { it.id }
+                } else {
+                    currentBookmarks.torrents
+                }
+            } else {
+                currentBookmarks.torrents.filterNot { it.id == id }
+            }
             state = state.copy(
                 torrentDetail = state.torrentDetail?.takeIf { it.id == id }?.let { detail ->
                     detail.copy(action = detail.action.copy(bookmarked = add))
                 },
                 bookmarkedIds = if (add) state.bookmarkedIds + id else state.bookmarkedIds - id,
-                bookmarks = null,
+                bookmarks = currentBookmarks.copy(torrents = updatedTorrents),
                 info = if (add) "Added to bookmarks" else "Removed from bookmarks",
             )
+            // Silently reconcile with the server without wiping state.bookmarks to null.
+            viewModelScope.launch {
+                runCatching { session.bookmarks() }
+                    .onSuccess { result ->
+                        val bmIds = result.value.torrents.mapNotNull { it.id.takeIf(String::isNotBlank) }.toSet()
+                        val mergedTorrents = if (add && candidateTorrent != null && candidateTorrent.id !in bmIds) {
+                            (listOf(candidateTorrent) + result.value.torrents).distinctBy { it.id }
+                        } else {
+                            result.value.torrents
+                        }
+                        val mergedIds = mergedTorrents.mapNotNull { it.id.takeIf(String::isNotBlank) }.toSet()
+                        val harvested = mergedTorrents.mapNotNull { t ->
+                            if (t.id.isNotBlank() && t.posterUrl.isNotBlank()) t.id to t.posterUrl else null
+                        }.toMap()
+                        state = state.copy(
+                            bookmarks = result.value.copy(torrents = mergedTorrents),
+                            bookmarkedIds = mergedIds,
+                            posterCache = mergeAndPersistPosters(harvested),
+                            bookmarksOffline = result.offline,
+                        )
+                    }
+            }
         }
     }
 

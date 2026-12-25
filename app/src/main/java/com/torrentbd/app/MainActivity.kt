@@ -55,7 +55,10 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
@@ -857,6 +860,9 @@ private fun TabLayer(
     saveableStates: SaveableStateHolder,
     compact: Boolean = false,
 ) {
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val showBottomBar = !state.hideBottomBar && !imeVisible
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -872,7 +878,12 @@ private fun TabLayer(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
+            Box(
+                Modifier
+                    .padding(top = padding.calculateTopPadding())
+                    .fillMaxSize()
+                    .imePadding(),
+            ) {
             AnimatedContent(
                 targetState = state.tab,
                 contentKey = { it },
@@ -912,13 +923,21 @@ private fun TabLayer(
                 label = "tabTransition",
             ) { tabIndex ->
                 saveableStates.SaveableStateProvider("tab:$tabIndex") {
-                    ScrollToTopHost(modifier = Modifier.fillMaxSize(), bottomOffset = 104.dp) {
+                    ScrollToTopHost(
+                        modifier = Modifier.fillMaxSize(),
+                        bottomOffset = if (showBottomBar) 104.dp else 24.dp,
+                    ) {
                         RouteBody(route = Route.Tab(tabIndex), state = state, vm = vm)
                     }
                 }
             }
             }
-            Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            AnimatedVisibility(
+                visible = showBottomBar,
+                enter = if (reduced) EnterTransition.None else fadeIn(tween(150)) + scaleIn(TbdMotion.standardSpatial(), initialScale = 0.92f),
+                exit = if (reduced) ExitTransition.None else fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.92f),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            ) {
                 ExpressiveBottomBar(
                     selected = state.tab,
                     compact = compact,
@@ -1001,7 +1020,7 @@ private fun DetailLayer(
                     )
                 },
             ) { padding ->
-                Box(Modifier.padding(padding).fillMaxSize()) {
+                Box(Modifier.padding(padding).fillMaxSize().imePadding()) {
                     ScrollToTopHost(modifier = Modifier.fillMaxSize(), bottomOffset = 24.dp) {
                         RouteBody(route = route, state = state, vm = vm)
                     }

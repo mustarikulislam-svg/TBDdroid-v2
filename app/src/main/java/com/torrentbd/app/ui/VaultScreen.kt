@@ -1,10 +1,13 @@
 package com.torrentbd.app.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,20 +28,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MonetizationOn
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.WorkspacePremium
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -56,15 +64,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.torrentbd.app.MainViewModel
+import com.torrentbd.app.ReferenceDoc
+import com.torrentbd.app.ReferenceSection
 import com.torrentbd.app.Tbd
+import com.torrentbd.app.TbdImages
 import com.torrentbd.app.UiState
 
 private enum class VaultTab(val label: String) {
@@ -85,25 +100,27 @@ private enum class GuideTab(val label: String) {
 
 /**
  * Pixel-accurate Kotlin/Compose port of VaultView.tsx wired to 100% live TorrentBD data:
- *  - Scallop-framed Profile Hero Card with exact SOFT_BURST watermark & 3-column Uploaded/Downloaded/Ratio
+ *  - Non-clickable taller Scallop-framed Profile Hero Card with SOFT_BURST watermark & full live stats
  *  - Scrollable connected pill switcher: Overview | Swarm | H&R Shield | Seedbonus | Library | Guide
- *  - Inline Overview tonal cards, Swarm rows, H&R Shield, Seedbonus shop, Library & Guide previews
+ *  - Full inline Library (ALL bookmarked torrents with thumbnails + unbookmark + forum topics + queue)
+ *  - Full inline Guide (live Rules, User Classes, Official Teams, and searchable FAQ — no lazy stubs)
  */
 @Composable
 fun VaultScreen(state: UiState, vm: MainViewModel) {
     val scheme = MaterialTheme.colorScheme
-    val sem = LocalSemanticColors.current
     val view = LocalView.current
     val reduced = rememberReducedMotion()
+    val listState = rememberScrollToTopListState()
     val activeTab = VaultTab.entries[state.vaultTab.coerceIn(0, VaultTab.entries.lastIndex)]
     var guideTab by remember { mutableStateOf(GuideTab.RULES) }
 
     LaunchedEffect(Unit) {
         if (state.profile == null && !state.profileLoading) vm.loadProfile()
         if (state.hnr == null && !state.hnrLoading) vm.loadHnr()
+        if (state.bookmarks == null && !state.bookmarksLoading) vm.loadBookmarks()
     }
 
-    LaunchedEffect(activeTab) {
+    LaunchedEffect(activeTab, guideTab) {
         when (activeTab) {
             VaultTab.SWARM -> if (state.activityInfo == null && !state.activityLoading) vm.loadActivityFull()
             VaultTab.HNR -> if (state.hnr == null && !state.hnrLoading) vm.loadHnr()
@@ -111,6 +128,12 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
             VaultTab.LIBRARY -> {
                 if (state.bookmarks == null && !state.bookmarksLoading) vm.loadBookmarks()
                 if (state.downloadHistory.isEmpty() && !state.downloadHistoryLoading) vm.loadDownloadHistory(reset = true)
+            }
+            VaultTab.GUIDE -> when (guideTab) {
+                GuideTab.RULES -> if (state.guideRules == null && !state.guideRulesLoading) vm.loadGuide(Tbd.ReferenceKind.RULES)
+                GuideTab.CLASSES -> if (state.userClasses == null && !state.userClassesLoading) vm.loadUserClasses()
+                GuideTab.TEAMS -> if (state.teams == null && !state.teamsLoading) vm.loadTeams()
+                GuideTab.FAQ -> if (state.guideFaq == null && !state.guideFaqLoading) vm.loadGuide(Tbd.ReferenceKind.FAQ)
             }
             else -> Unit
         }
@@ -162,37 +185,34 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // 1. Expressive Profile Hero Card (matches VaultView.tsx:91-125)
+        // 1. Taller Non-Clickable Expressive Profile Hero Card (matches VaultView.tsx)
         item("heroProfile") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(32.dp))
-                    .background(scheme.primaryContainer)
-                    .clickable {
-                        view.tickHaptic()
-                        vm.loadProfile(force = true)
-                    },
+                    .background(scheme.primaryContainer),
             ) {
                 OrganicShapeView(
                     shape = OrganicShape.SOFT_BURST,
-                    color = scheme.primary.copy(alpha = 0.15f),
+                    color = scheme.primary.copy(alpha = 0.16f),
                     modifier = Modifier
-                        .size(196.dp)
+                        .size(228.dp)
                         .align(Alignment.TopEnd)
-                        .offset(x = 46.dp, y = (-42).dp),
+                        .offset(x = 56.dp, y = (-48).dp),
                 )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -201,14 +221,14 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                         ExpressiveAvatar(
                             label = profile?.username?.ifBlank { "Member" } ?: "T",
                             imageUrl = profile?.avatarUrl.orEmpty(),
-                            size = 70.dp,
+                            size = 80.dp,
                             shape = OrganicShape.SCALLOP,
                             containerColor = scheme.surfaceContainerLowest,
                             contentColor = scheme.primary,
                         )
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
                                 text = buildString {
@@ -240,18 +260,16 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                                     text = heroChips.joinToString(" · "),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = MonoFontFamily,
-                                    color = scheme.onPrimaryContainer.copy(alpha = 0.82f),
+                                    color = scheme.onPrimaryContainer.copy(alpha = 0.84f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                        Icon(
-                            imageVector = Icons.Outlined.ChevronRight,
-                            contentDescription = "Open full profile",
-                            tint = scheme.onPrimaryContainer,
-                        )
                     }
+
+                    HorizontalDivider(color = scheme.onPrimaryContainer.copy(alpha = 0.14f))
+
                     // 3-Column Uploaded / Downloaded / Ratio
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -262,17 +280,20 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                             "Downloaded" to downloadedStat,
                             "Ratio" to ratioStat,
                         ).forEach { (label, value) ->
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
+                                    color = scheme.onPrimaryContainer.copy(alpha = 0.72f),
                                 )
                                 Text(
                                     text = value,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleLarge,
                                     fontFamily = MonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = scheme.onPrimaryContainer,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -280,11 +301,35 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                             }
                         }
                     }
+
+                    // Secondary Swarm / H&R summary line
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Swarm: $seedingCount seeding · $leechingCount leeching",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = MonoFontFamily,
+                            color = scheme.onPrimaryContainer.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = if (hnrCount == 0) "H&R Clear" else "$hnrCount H&R",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onPrimaryContainer,
+                        )
+                    }
                 }
             }
         }
 
-        // 2. Scrollable Connected Switcher (matches VaultView.tsx:128-142)
+        // 2. Scrollable Connected Switcher
         item("switcher") {
             ExpressiveConnectedGroup(
                 options = tabs,
@@ -316,14 +361,19 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                         bookmarkCount = bookmarkCount,
                         savedQueueCount = savedQueueCount,
                         onOpenTab = { vm.setVaultTab(it.ordinal) },
-                        onOpenProfile = { vm.loadProfile(force = true) },
+                        onRefresh = {
+                            view.tickHaptic()
+                            vm.loadProfile(force = true)
+                            vm.loadHnr()
+                            vm.loadBookmarks(force = true)
+                        },
                     )
-
                     VaultTab.SWARM -> VaultSwarmSection(state = state, vm = vm)
                     VaultTab.HNR -> VaultHnrSection(state = state, vm = vm)
                     VaultTab.SEEDBONUS -> VaultSeedbonusSection(bonusStat = bonusStat, state = state, vm = vm)
                     VaultTab.LIBRARY -> VaultLibrarySection(state = state, vm = vm)
                     VaultTab.GUIDE -> VaultGuideSection(
+                        state = state,
                         guideTab = guideTab,
                         onSelectGuide = { guideTab = it },
                         vm = vm,
@@ -341,7 +391,7 @@ private fun VaultOverviewSection(
     bookmarkCount: Int,
     savedQueueCount: Int,
     onOpenTab: (VaultTab) -> Unit,
-    onOpenProfile: () -> Unit,
+    onRefresh: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val sem = LocalSemanticColors.current
@@ -466,14 +516,13 @@ private fun VaultOverviewSection(
         }
 
         FilledTonalButton(
-            onClick = {
-                view.tickHaptic()
-                onOpenProfile()
-            },
+            onClick = onRefresh,
             shape = TbdPillShape,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("View complete account details", fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Refresh account stats", fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -792,7 +841,9 @@ private fun VaultSeedbonusSection(bonusStat: String, state: UiState, vm: MainVie
 @Composable
 private fun VaultLibrarySection(state: UiState, vm: MainViewModel) {
     val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
     val bookmarkedTorrents = state.bookmarks?.torrents.orEmpty()
+    val bookmarkedTopics = state.bookmarks?.topics.orEmpty()
     val saved = state.localDownloads
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Surface(
@@ -812,19 +863,47 @@ private fun VaultLibrarySection(state: UiState, vm: MainViewModel) {
                     modifier = Modifier.size(20.dp).padding(top = 2.dp),
                 )
                 Text(
-                    text = "Local queue files stay strictly on this device; bookmarks sync directly with your TorrentBD account.",
+                    text = "Bookmarks sync directly with your TorrentBD account; local .torrent queue files stay on this device.",
                     style = MaterialTheme.typography.bodySmall,
                     lineHeight = 19.sp,
                 )
             }
         }
 
-        // Bookmarked Releases
-        Text(
-            text = "Bookmarked Releases (${bookmarkedTorrents.size})",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
+        // ALL Bookmarked Releases with Thumbnails & Unbookmark
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Bookmarked Releases (${bookmarkedTorrents.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(scheme.surfaceContainerHigh)
+                    .clickable(enabled = !state.bookmarksLoading) {
+                        view.tickHaptic()
+                        vm.loadBookmarks(force = true)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (state.bookmarksLoading) {
+                    ExpressiveLoader(size = 15.dp, contained = false)
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = "Refresh bookmarks",
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
         Surface(
             shape = RoundedCornerShape(26.dp),
             color = scheme.surfaceContainerLowest,
@@ -832,41 +911,173 @@ private fun VaultLibrarySection(state: UiState, vm: MainViewModel) {
                 .fillMaxWidth()
                 .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(26.dp)),
         ) {
-            if (bookmarkedTorrents.isEmpty()) {
+            if (state.bookmarksLoading && bookmarkedTorrents.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    ExpressiveLoader(size = 32.dp)
+                }
+            } else if (bookmarkedTorrents.isEmpty()) {
                 Text(
-                    text = "Tap the bookmark button on any torrent to save it here.",
+                    text = "Tap the bookmark button on any torrent in Discover or Search to save it here.",
                     modifier = Modifier.padding(20.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                 )
             } else {
                 Column {
-                    bookmarkedTorrents.take(5).forEachIndexed { idx, t ->
+                    bookmarkedTorrents.forEachIndexed { idx, t ->
                         if (idx > 0) {
                             HorizontalDivider(
                                 color = scheme.outlineVariant.copy(alpha = 0.28f),
-                                modifier = Modifier.padding(horizontal = 18.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
-                        Column(
+                        val resolvedPoster = t.posterUrl.ifBlank { state.posterCache[t.id].orEmpty() }
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { vm.openTorrent(t.id) }
-                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                                .clickable {
+                                    view.tickHaptic()
+                                    vm.openTorrent(t.id)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(
-                                text = t.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 64.dp, height = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp)),
+                            ) {
+                                ExpressiveCategoryPoster(
+                                    category = t.category,
+                                    seedKey = t.id.ifBlank { t.title },
+                                    compact = true,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
+                                    val context = LocalContext.current
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(resolvedPoster)
+                                            .crossfade(true)
+                                            .build(),
+                                        imageLoader = TbdImages.loader(context),
+                                        contentDescription = t.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = t.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = listOfNotNull(
+                                        t.category.takeIf { it.isNotBlank() },
+                                        t.size.takeIf { it.isNotBlank() },
+                                        "${t.seeders} S",
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = MonoFontFamily,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val busy = state.actionBusy == "bookmark:${t.id}"
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.primaryContainer)
+                                    .clickable(enabled = !busy) {
+                                        view.toggleHaptic()
+                                        vm.toggleTorrentBookmark(t.id, add = false)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (busy) {
+                                    ExpressiveLoader(size = 15.dp, contained = false)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.BookmarkAdded,
+                                        contentDescription = "Remove bookmark",
+                                        tint = scheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bookmarked Forum Topics (if any)
+        if (bookmarkedTopics.isNotEmpty()) {
+            Text(
+                text = "Bookmarked Forum Topics (${bookmarkedTopics.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = scheme.surfaceContainerLowest,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(26.dp)),
+            ) {
+                Column {
+                    bookmarkedTopics.forEachIndexed { idx, topic ->
+                        if (idx > 0) {
+                            HorizontalDivider(
+                                color = scheme.outlineVariant.copy(alpha = 0.28f),
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
-                            Text(
-                                text = "${t.category} · ${t.size} · ${t.seeders} seeders",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = MonoFontFamily,
-                                color = scheme.onSurfaceVariant,
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    view.tickHaptic()
+                                    vm.openForumTopic(topic.id, topic.title)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Forum,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                                modifier = Modifier.size(20.dp),
                             )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = topic.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (topic.meta.isNotBlank()) {
+                                    Text(
+                                        text = topic.meta,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = scheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -895,7 +1106,7 @@ private fun VaultLibrarySection(state: UiState, vm: MainViewModel) {
                 )
             } else {
                 Column {
-                    saved.take(5).forEachIndexed { idx, s ->
+                    saved.take(8).forEachIndexed { idx, s ->
                         if (idx > 0) {
                             HorizontalDivider(
                                 color = scheme.outlineVariant.copy(alpha = 0.28f),
@@ -977,11 +1188,14 @@ private fun VaultLibrarySection(state: UiState, vm: MainViewModel) {
 
 @Composable
 private fun VaultGuideSection(
+    state: UiState,
     guideTab: GuideTab,
     onSelectGuide: (GuideTab) -> Unit,
     vm: MainViewModel,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
+    var faqQuery by remember { mutableStateOf("") }
     val options = remember {
         listOf(
             ConnectedOption(GuideTab.RULES, "Rules", Icons.Outlined.Gavel),
@@ -990,6 +1204,7 @@ private fun VaultGuideSection(
             ConnectedOption(GuideTab.FAQ, "FAQ", Icons.Outlined.HelpOutline),
         )
     }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ExpressiveConnectedGroup(
             options = options,
@@ -999,76 +1214,332 @@ private fun VaultGuideSection(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        val (title, summary, actionLabel, onOpen) = when (guideTab) {
-            GuideTab.RULES -> Quad(
-                "Site Rules",
-                "Read TorrentBD ratio policies, Hit & Run windows, uploading guidelines, and community conduct straight from the live site.",
-                "Open Site Rules",
-            ) { vm.openReference(Tbd.ReferenceKind.RULES) }
-            GuideTab.CLASSES -> Quad(
-                "User Classes",
-                "Compare promotion thresholds, upload perks, FL token allocations, and class requirements directly from TorrentBD.",
-                "Open User Classes",
-            ) { vm.openUserClasses() }
-            GuideTab.TEAMS -> Quad(
-                "Official Teams",
-                "Browse staff groups, internal encoding teams, and community maintainers.",
-                "Open Teams",
-            ) { vm.openTeams() }
-            GuideTab.FAQ -> Quad(
-                "Frequently Asked Questions",
-                "Find answers about seeding credits, client configuration, passkeys, and account troubleshooting.",
-                "Open FAQ",
-            ) { vm.openReference(Tbd.ReferenceKind.FAQ) }
-        }
+        when (guideTab) {
+            GuideTab.RULES -> InlineReferenceDoc(
+                doc = state.guideRules,
+                loading = state.guideRulesLoading,
+                kind = Tbd.ReferenceKind.RULES,
+                emptyText = "Could not load site rules right now.",
+                onRetry = { vm.loadGuide(Tbd.ReferenceKind.RULES, force = true) },
+                onOpenArticle = { section ->
+                    vm.openReferenceArticle(Tbd.ReferenceKind.RULES, section.url, section.title, section.body)
+                },
+            )
 
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = scheme.surfaceContainerLowest,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(28.dp)),
-        ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Book,
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(26.dp),
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = scheme.onSurface,
-                )
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    lineHeight = 22.sp,
-                    color = scheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
-                Button(
-                    onClick = onOpen,
-                    shape = TbdPillShape,
+            GuideTab.CLASSES -> {
+                val classes = state.userClasses.orEmpty()
+                val myRank = state.profile?.rank.orEmpty()
+                when {
+                    state.userClassesLoading && classes.isEmpty() -> {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            ExpressiveLoader(size = 40.dp)
+                        }
+                    }
+                    classes.isEmpty() -> GuideEmptyCard(
+                        text = "Could not load user classes right now.",
+                        onRetry = { vm.loadUserClasses() },
+                    )
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        classes.forEach { cls ->
+                            val isCurrent = myRank.isNotBlank() && myRank.equals(cls.name, ignoreCase = true)
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = if (isCurrent) scheme.primaryContainer else scheme.surfaceContainerLowest,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(
+                                        1.dp,
+                                        if (isCurrent) scheme.primary.copy(alpha = 0.45f)
+                                        else scheme.outlineVariant.copy(alpha = 0.24f),
+                                        RoundedCornerShape(24.dp),
+                                    ),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = cls.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                                        )
+                                        if (isCurrent) {
+                                            Surface(
+                                                shape = TbdPillShape,
+                                                color = scheme.primary,
+                                                contentColor = scheme.onPrimary,
+                                            ) {
+                                                Text(
+                                                    text = "Your rank",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (cls.requirements.isNotBlank()) {
+                                        Text(
+                                            text = "Requirements: ${cls.requirements}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isCurrent) scheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                            else scheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (cls.perks.isNotBlank()) {
+                                        Text(
+                                            text = "Perks: ${cls.perks}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            GuideTab.TEAMS -> {
+                val teams = state.teams.orEmpty()
+                when {
+                    state.teamsLoading && teams.isEmpty() -> {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            ExpressiveLoader(size = 40.dp)
+                        }
+                    }
+                    teams.isEmpty() -> GuideEmptyCard(
+                        text = "Could not load official teams right now.",
+                        onRetry = { vm.loadTeams() },
+                    )
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        teams.forEach { team ->
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = scheme.surfaceContainerLowest,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(24.dp)),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Text(
+                                        text = team.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = scheme.onSurface,
+                                    )
+                                    val meta = listOfNotNull(
+                                        team.owner.takeIf { it.isNotBlank() }?.let { "Lead: $it" },
+                                        team.members.takeIf { it.isNotBlank() }?.let { "Members: $it" },
+                                    )
+                                    if (meta.isNotEmpty()) {
+                                        Text(
+                                            text = meta.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = MonoFontFamily,
+                                            color = scheme.primary,
+                                        )
+                                    }
+                                    if (team.description.isNotBlank()) {
+                                        Text(
+                                            text = team.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            lineHeight = 20.sp,
+                                            color = scheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            GuideTab.FAQ -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .clip(TbdPillShape)
+                        .background(scheme.surfaceContainerHigh)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(actionLabel, fontWeight = FontWeight.SemiBold)
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (faqQuery.isEmpty()) {
+                            Text(
+                                text = "Search FAQ…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        BasicTextField(
+                            value = faqQuery,
+                            onValueChange = { faqQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = scheme.onSurface, fontSize = 14.sp),
+                            cursorBrush = SolidColor(scheme.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                InlineReferenceDoc(
+                    doc = state.guideFaq,
+                    loading = state.guideFaqLoading,
+                    kind = Tbd.ReferenceKind.FAQ,
+                    filter = faqQuery,
+                    emptyText = "Could not load FAQ entries right now.",
+                    onRetry = {
+                        view.tickHaptic()
+                        vm.loadGuide(Tbd.ReferenceKind.FAQ, force = true)
+                    },
+                    onOpenArticle = { section ->
+                        vm.openReferenceArticle(Tbd.ReferenceKind.FAQ, section.url, section.title, section.body)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineReferenceDoc(
+    doc: ReferenceDoc?,
+    loading: Boolean,
+    kind: Tbd.ReferenceKind,
+    filter: String = "",
+    emptyText: String,
+    onRetry: () -> Unit,
+    onOpenArticle: (ReferenceSection) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val sections = remember(doc, filter) {
+        val raw = doc?.sections.orEmpty()
+        val q = filter.trim().lowercase()
+        if (q.isEmpty()) raw
+        else raw.filter { it.title.lowercase().contains(q) || it.body.lowercase().contains(q) }
+    }
+
+    when {
+        loading && doc == null -> {
+            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                ExpressiveLoader(size = 40.dp)
+            }
+        }
+        sections.isEmpty() -> GuideEmptyCard(
+            text = if (filter.isNotBlank()) "No entries match \"$filter\"." else emptyText,
+            onRetry = onRetry,
+        )
+        else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            sections.forEachIndexed { idx, section ->
+                var expanded by remember(kind, section.id, section.title) { mutableStateOf(idx == 0 && filter.isBlank()) }
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = scheme.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(24.dp))
+                        .clickable {
+                            view.tickHaptic()
+                            if (section.body.isBlank() && section.url.isNotBlank()) {
+                                onOpenArticle(section)
+                            } else {
+                                expanded = !expanded
+                            }
+                        },
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = section.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = if (expanded) "Collapse" else "Expand",
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = expanded && section.body.isNotBlank(),
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            Text(
+                                text = section.body,
+                                style = MaterialTheme.typography.bodySmall,
+                                lineHeight = 20.sp,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        if (expanded && section.url.isNotBlank()) {
+                            FilledTonalButton(
+                                onClick = { onOpenArticle(section) },
+                                shape = TbdPillShape,
+                            ) {
+                                Text("Read full section", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-private data class Quad(
-    val title: String,
-    val summary: String,
-    val actionLabel: String,
-    val onOpen: () -> Unit,
-)
+@Composable
+private fun GuideEmptyCard(text: String, onRetry: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = scheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+            FilledTonalButton(onClick = onRetry, shape = TbdPillShape) {
+                Text("Retry")
+            }
+        }
+    }
+}
 
 private fun findVaultStat(
     rows: List<Pair<String, String>>,

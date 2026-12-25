@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PersonAddAlt
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -131,6 +132,43 @@ fun ForumsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false) {
                             icon = Icons.Outlined.Forum,
                             modifier = Modifier.staggeredAppear(0),
                         )
+                    }
+                } else {
+                    item(key = "embedded-forums-toolbar") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${forums.groups.sumOf { it.sections.size }} sections across ${forums.groups.size} categories",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontFamily = MonoFontFamily,
+                                color = scheme.onSurfaceVariant,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.surfaceContainerHigh)
+                                    .clickable(enabled = !state.forumsLoading) {
+                                        view.tickHaptic()
+                                        vm.loadForums(force = true)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (state.forumsLoading) {
+                                    ExpressiveLoader(size = 16.dp, contained = false)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Refresh,
+                                        contentDescription = "Refresh forums",
+                                        tint = scheme.onSurface,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

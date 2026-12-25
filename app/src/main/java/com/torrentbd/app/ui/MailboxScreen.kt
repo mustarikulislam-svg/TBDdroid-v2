@@ -1,7 +1,11 @@
 package com.torrentbd.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,23 +13,39 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,19 +54,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.torrentbd.app.MailMessage
 import com.torrentbd.app.MailThread
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.UiState
 
 /**
- * Private messages: searchable inbox, thread view with reply, compose with optional
- * username validation, and delete-with-confirmation. Every send is explicit and never
- * retried automatically.
+ * Expressive private messaging platform: searchable inbox with avatars & unread badges,
+ * full chat-bubble thread view with docked keyboard-aware pill composer, and clean compose screen.
+ * Note: Parent TabLayer / DetailLayer apply imePadding(), so docked bars only apply navigationBarsPadding()
+ * to avoid double keyboard inset padding.
  */
 @Composable
 fun MailboxScreen(
@@ -67,7 +93,13 @@ fun MailboxScreen(
         onSubViewChanged(mode != "list")
     }
 
-    // A successful send/reply/delete bumps mailVersion: clear the drafts and leave compose.
+    // Intercept system back inside chat or compose to return cleanly to inbox list.
+    BackHandler(enabled = mode != "list") {
+        if (mode == "compose") vm.clearPmCheck()
+        mode = "list"
+    }
+
+    // Clear drafts and leave compose after a successful send/reply/delete.
     LaunchedEffect(state.mailVersion) {
         if (state.mailVersion > 0) {
             replyDraft = ""
@@ -88,7 +120,6 @@ fun MailboxScreen(
         "thread" -> {
             val thread = state.mailboxThreads.firstOrNull { it.id == activeThreadId }
             if (thread == null) {
-                // The thread disappeared (deleted or refreshed away): render the list.
                 MailboxList(
                     state = state,
                     vm = vm,
@@ -109,6 +140,7 @@ fun MailboxScreen(
                     replyDraft = replyDraft,
                     onReplyDraft = { replyDraft = it },
                     onBack = { mode = "list" },
+                    onRefresh = { vm.loadMailbox(force = true) },
                     onDelete = { showDelete = true },
                     onReply = {
                         val text = replyDraft.trim()
@@ -181,80 +213,161 @@ private fun MailboxList(
     onOpen: (String) -> Unit,
     onCompose: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
+
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // Search + New message toolbar
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (!embedded) {
-                Text(
-                    text = "Mailbox",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            IconButton(
-                onClick = { vm.loadMailbox(force = true) },
-                enabled = !state.mailboxLoading,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (state.mailboxLoading) {
-                    ExpressiveLoader(size = 18.dp, contained = false)
+                if (!embedded) {
+                    Text(
+                        text = "Mailbox",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = scheme.onBackground,
+                    )
                 } else {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "Refresh mailbox")
+                    Text(
+                        text = "${state.mailboxThreads.size} conversations",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(scheme.surfaceContainerHigh)
+                        .clickable(enabled = !state.mailboxLoading) {
+                            view.tickHaptic()
+                            vm.loadMailbox(force = true)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (state.mailboxLoading) {
+                        ExpressiveLoader(size = 18.dp, contained = false)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = "Refresh mailbox",
+                            tint = scheme.onSurface,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        view.tickHaptic()
+                        onCompose()
+                    },
+                    enabled = !state.mailSending,
+                    shape = TbdPillShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.EditNote,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("New message", fontWeight = FontWeight.SemiBold)
                 }
             }
-            OutlinedButton(
-                onClick = onCompose,
-                enabled = !state.mailSending,
-                shape = TbdPillShape,
-            ) { Text("Compose") }
+
+            // Expressive Pill Search Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(TbdPillShape)
+                    .background(scheme.surfaceContainerHigh)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp),
+                )
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (state.mailboxQuery.isEmpty()) {
+                        Text(
+                            text = "Search conversations…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                    BasicTextField(
+                        value = state.mailboxQuery,
+                        onValueChange = vm::setMailboxQuery,
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = scheme.onSurface,
+                            fontSize = 15.sp,
+                        ),
+                        cursorBrush = SolidColor(scheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { vm.searchMailbox() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = state.mailboxQuery,
-                onValueChange = vm::setMailboxQuery,
-                placeholder = { Text("Search messages…") },
-                singleLine = true,
-                shape = TbdPillShape,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { vm.searchMailbox() }),
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(
-                onClick = { vm.searchMailbox() },
-                enabled = !state.mailboxLoading,
-                shape = TbdPillShape,
-            ) { Text("Search") }
-        }
+        Spacer(Modifier.height(8.dp))
 
         when {
             state.mailboxLoading && state.mailboxThreads.isEmpty() ->
-                LoadingScreen("Loading inbox…")
+                LoadingScreen("Loading conversations…")
 
             state.mailboxThreads.isEmpty() -> Column(
                 modifier = Modifier.fillMaxSize().padding(32.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                OrganicShapeView(
+                    shape = OrganicShape.COOKIE_7,
+                    color = scheme.primaryContainer,
+                    modifier = Modifier.size(64.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MailOutline,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = state.error ?: if (state.mailboxQuery.isBlank()) {
-                        "Your inbox is empty."
+                        "Your mailbox is empty"
                     } else {
-                        "No messages match that search."
+                        "No conversations match your search"
                     },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = { vm.loadMailbox(force = true) }) { Text("Retry") }
+                OutlinedButton(
+                    onClick = { vm.loadMailbox(force = true) },
+                    shape = TbdPillShape,
+                ) { Text("Retry") }
             }
 
             else -> LazyColumn(
@@ -263,19 +376,11 @@ private fun MailboxList(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 8.dp,
-                    bottom = if (embedded) 112.dp else 16.dp,
+                    top = 4.dp,
+                    bottom = if (embedded) 124.dp else 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item {
-                    Text(
-                        text = "${state.mailboxThreads.size} conversations" +
-                            if (state.mailboxQuery.isBlank()) "" else " for \"${state.mailboxQuery}\"",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 itemsIndexed(
                     state.mailboxThreads,
                     key = { _, thread -> "mail-${thread.id}" },
@@ -283,7 +388,10 @@ private fun MailboxList(
                     MailThreadCard(
                         thread = thread,
                         modifier = Modifier.staggeredAppear(index),
-                        onClick = { onOpen(thread.id) },
+                        onClick = {
+                            view.tickHaptic()
+                            onOpen(thread.id)
+                        },
                     )
                 }
             }
@@ -292,41 +400,113 @@ private fun MailboxList(
 }
 
 @Composable
-private fun MailThreadCard(thread: MailThread, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Card(
-        modifier
+private fun MailThreadCard(
+    thread: MailThread,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val lastPreview = thread.messages.lastOrNull()?.body?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = if (thread.unread) scheme.primaryContainer.copy(alpha = 0.42f) else scheme.surfaceContainerLowest,
+        modifier = modifier
             .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = if (thread.unread) scheme.primary.copy(alpha = 0.35f) else scheme.outlineVariant.copy(alpha = 0.24f),
+                shape = RoundedCornerShape(24.dp),
+            )
             .clickable(onClick = onClick),
     ) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (thread.unread) {
-                    Badge("NEW", MaterialTheme.colorScheme.primaryContainer)
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(
-                    text = thread.subject.ifBlank { "(no subject)" },
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (thread.unread) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            val meta = listOfNotNull(
-                thread.sender.takeIf { it.isNotBlank() }?.let { "From $it" },
-                thread.date.takeIf { it.isNotBlank() },
-                if (thread.messages.size > 1) "${thread.messages.size} messages" else null,
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ExpressiveAvatar(
+                label = thread.sender.ifBlank { "?" },
+                size = 46.dp,
+                shape = if (thread.unread) OrganicShape.SCALLOP else OrganicShape.SQUIRCLE,
+                containerColor = if (thread.unread) scheme.primary else scheme.secondaryContainer,
+                contentColor = if (thread.unread) scheme.onPrimary else scheme.onSecondaryContainer,
             )
-            if (meta.isNotEmpty()) {
-                Text(
-                    text = meta.joinToString("  ·  "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = thread.sender.ifBlank { "Member" },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (thread.unread) FontWeight.ExtraBold else FontWeight.Bold,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (thread.date.isNotBlank()) {
+                        Text(
+                            text = thread.date,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            color = if (thread.unread) scheme.primary else scheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (thread.unread) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(scheme.primary),
+                        )
+                    }
+                    Text(
+                        text = thread.subject.ifBlank { "(no subject)" },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (thread.unread) FontWeight.Bold else FontWeight.Medium,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (thread.messages.size > 1) {
+                        Surface(
+                            shape = TbdPillShape,
+                            color = scheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = thread.messages.size.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = MonoFontFamily,
+                                fontSize = 10.sp,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+                if (lastPreview.isNotBlank()) {
+                    Text(
+                        text = lastPreview,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 12.sp,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -339,35 +519,93 @@ private fun MailThreadView(
     replyDraft: String,
     onReplyDraft: (String) -> Unit,
     onBack: () -> Unit,
+    onRefresh: () -> Unit,
     onDelete: () -> Unit,
     onReply: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
     val busy = state.mailSending
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    val chatListState = rememberLazyListState()
+
+    // Always scroll to the latest message when opening a conversation or when a new message lands.
+    LaunchedEffect(thread.id, thread.messages.size) {
+        if (thread.messages.isNotEmpty()) {
+            chatListState.scrollToItem(thread.messages.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background),
+    ) {
+        // Chat Header
+        Surface(
+            color = scheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            TextButton(onClick = onBack, enabled = !busy) { Text("Back") }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = thread.subject.ifBlank { "(no subject)" },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconButton(onClick = onBack, enabled = !busy) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "Back to inbox",
+                        tint = scheme.onSurface,
+                    )
+                }
+                ExpressiveAvatar(
+                    label = thread.sender.ifBlank { "?" },
+                    size = 38.dp,
+                    shape = OrganicShape.SCALLOP,
+                    containerColor = scheme.primaryContainer,
+                    contentColor = scheme.primary,
                 )
-                if (thread.sender.isNotBlank()) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "With ${thread.sender}",
+                        text = thread.sender.ifBlank { "Member" },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = thread.subject.ifBlank { "(no subject)" },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = onRefresh, enabled = !state.mailboxLoading) {
+                    if (state.mailboxLoading) {
+                        ExpressiveLoader(size = 18.dp, contained = false)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = "Refresh thread",
+                            tint = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(onClick = onDelete, enabled = !busy) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = "Delete conversation",
+                        tint = scheme.error,
                     )
                 }
             }
-            TextButton(onClick = onDelete, enabled = !busy) { Text("Delete") }
         }
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.28f))
 
+        // Message Bubble Stream
         if (thread.messages.isEmpty()) {
             Column(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp),
@@ -375,60 +613,94 @@ private fun MailThreadView(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "This conversation has no readable messages. Open it on the site to view the full thread.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "No messages loaded in this thread yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
                 )
             }
         } else {
             LazyColumn(
-                state = rememberScrollToTopListState(),
+                state = chatListState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 itemsIndexed(
                     thread.messages,
                     key = { index, message -> "msg-${thread.id}-$index-${message.time}" },
                 ) { _, message ->
-                    MailMessageCard(message)
+                    ChatBubble(message)
                 }
             }
         }
 
-        Card(Modifier.fillMaxWidth().padding(8.dp)) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+        // Docked Keyboard-Aware Pill Composer Bar
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.22f))
+        Surface(
+            color = scheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
-                    value = replyDraft,
-                    onValueChange = onReplyDraft,
-                    label = { Text("Reply to ${thread.sender.ifBlank { "this conversation" }}") },
-                    minLines = 2,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp, max = 128.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(scheme.surfaceContainerHigh)
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text(
-                        text = "Plain text; the site formats it.",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (replyDraft.isEmpty()) {
+                        Text(
+                            text = "Message ${thread.sender.ifBlank { "member" }}…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = replyDraft,
+                        onValueChange = onReplyDraft,
+                        enabled = !busy,
+                        textStyle = TextStyle(
+                            color = scheme.onSurface,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                        ),
+                        cursorBrush = SolidColor(scheme.primary),
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Button(
-                        onClick = onReply,
-                        enabled = !busy && replyDraft.isNotBlank(),
-                    ) {
-                        if (busy) {
-                            ExpressiveLoader(size = 14.dp, contained = false)
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Text(if (busy) "Sending…" else "Send reply")
+                }
+                val canSend = !busy && replyDraft.isNotBlank()
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(if (canSend) scheme.primary else scheme.surfaceContainerHighest)
+                        .clickable(enabled = canSend) {
+                            view.confirmHaptic()
+                            onReply()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (busy) {
+                        ExpressiveLoader(size = 18.dp, color = scheme.onPrimary, contained = false)
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Send,
+                            contentDescription = "Send message",
+                            tint = if (canSend) scheme.onPrimary else scheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             }
@@ -437,31 +709,52 @@ private fun MailThreadView(
 }
 
 @Composable
-private fun MailMessageCard(message: MailMessage) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (message.mine) "You" else message.from.ifBlank { "Member" },
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (message.mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
+private fun ChatBubble(message: MailMessage) {
+    val scheme = MaterialTheme.colorScheme
+    val bubbleShape = if (message.mine) {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
+    } else {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start,
+    ) {
+        Surface(
+            shape = bubbleShape,
+            color = if (message.mine) scheme.primaryContainer else scheme.surfaceContainerHigh,
+            contentColor = if (message.mine) scheme.onPrimaryContainer else scheme.onSurface,
+            modifier = Modifier.widthIn(max = 310.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (!message.mine && message.from.isNotBlank()) {
+                    Text(
+                        text = message.from,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.primary,
+                    )
+                }
+                if (message.body.isNotBlank()) {
+                    Text(
+                        text = message.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        lineHeight = 20.sp,
+                    )
+                }
                 if (message.time.isNotBlank()) {
                     Text(
                         text = message.time,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 10.sp,
+                        color = (if (message.mine) scheme.onPrimaryContainer else scheme.onSurfaceVariant).copy(alpha = 0.72f),
+                        modifier = Modifier.align(Alignment.End),
                     )
                 }
-            }
-            if (message.body.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = message.body,
-                    style = MaterialTheme.typography.bodySmall,
-                )
             }
         }
     }
@@ -480,40 +773,73 @@ private fun MailCompose(
     onBack: () -> Unit,
     onSend: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val sem = LocalSemanticColors.current
+    val view = LocalView.current
     val busy = state.mailSending
     val check = state.pmCheck?.takeIf { it.username.equals(to.trim(), ignoreCase = true) }
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background),
+    ) {
+        Surface(
+            color = scheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            TextButton(onClick = onBack, enabled = !busy) { Text("Back") }
-            Text(
-                text = "New message",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconButton(onClick = onBack, enabled = !busy) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "Back",
+                        tint = scheme.onSurface,
+                    )
+                }
+                Text(
+                    text = "New message",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.28f))
+
         LazyColumn(
-            state = rememberScrollToTopListState(),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = to,
                         onValueChange = onTo,
                         label = { Text("Recipient username") },
                         singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         OutlinedButton(
-                            onClick = { vm.checkPmReceiver(to.trim()) },
+                            onClick = {
+                                view.tickHaptic()
+                                vm.checkPmReceiver(to.trim())
+                            },
                             enabled = to.isNotBlank() && !state.pmChecking && !busy,
+                            shape = TbdPillShape,
                         ) {
                             if (state.pmChecking) {
                                 ExpressiveLoader(size = 14.dp, contained = false)
@@ -522,19 +848,30 @@ private fun MailCompose(
                             Text(if (state.pmChecking) "Checking…" else "Check user")
                         }
                         if (check != null) {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = check.message.ifBlank {
-                                    if (check.ok) "User clear." else "User not found."
-                                },
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (check.ok) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                },
-                            )
+                            Surface(
+                                shape = TbdPillShape,
+                                color = if (check.ok) sem.successContainer else scheme.errorContainer,
+                                contentColor = if (check.ok) sem.onSuccessContainer else scheme.onErrorContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = if (check.ok) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = check.message.ifBlank { if (check.ok) "Valid user" else "Not found" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                     OutlinedTextField(
@@ -542,47 +879,64 @@ private fun MailCompose(
                         onValueChange = onSubject,
                         label = { Text("Subject") },
                         singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                     )
                     OutlinedTextField(
                         value = message,
                         onValueChange = onMessage,
-                        label = { Text("Message") },
+                        label = { Text("Write your message…") },
                         minLines = 6,
-                        maxLines = 12,
+                        maxLines = 14,
+                        shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Messages are sent to the site's mailbox and cannot be unsent.",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = onSend,
-                            enabled = !busy && to.isNotBlank() && subject.isNotBlank() && message.isNotBlank(),
-                        ) {
-                            if (busy) {
-                                ExpressiveLoader(size = 14.dp, contained = false)
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            Text(if (busy) "Sending…" else "Send")
-                        }
-                    }
+                }
+            }
+        }
+
+        // Pinned Send Action Bar
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.22f))
+        Surface(
+            color = scheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Delivered to member's mailbox",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        view.confirmHaptic()
+                        onSend()
+                    },
+                    enabled = !busy && to.isNotBlank() && subject.isNotBlank() && message.isNotBlank(),
+                    shape = TbdPillShape,
+                ) {
                     if (busy) {
-                        Text(
-                            text = "Sending your message…",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ExpressiveLoader(size = 15.dp, color = scheme.onPrimary, contained = false)
+                        Spacer(Modifier.width(6.dp))
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
                         )
+                        Spacer(Modifier.width(6.dp))
                     }
+                    Text(if (busy) "Sending…" else "Send message", fontWeight = FontWeight.SemiBold)
                 }
             }
         }

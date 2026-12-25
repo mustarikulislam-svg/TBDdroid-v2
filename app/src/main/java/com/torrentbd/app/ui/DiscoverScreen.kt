@@ -107,7 +107,10 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
     val dataSaver = LocalDataSaver.current
     var gridMode by remember { mutableStateOf(true) }
 
+    val listState = rememberScrollToTopListState()
+
     LaunchedEffect(Unit) {
+        if (state.bookmarks == null && !state.bookmarksLoading) vm.loadBookmarks()
         delay(600)
         if (!state.exclusivesLoaded && !state.exclusivesLoading) vm.loadExclusives()
         if (!state.homeLoaded && !state.homeLoading) vm.loadHomeTorrents(reset = true)
@@ -176,6 +179,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background),
@@ -887,19 +891,19 @@ private fun PulseStatCard(
 ) {
     Box(
         modifier = modifier
-            .height(114.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .height(138.dp)
+            .clip(RoundedCornerShape(28.dp))
             .background(containerColor)
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(18.dp),
     ) {
         OrganicShapeView(
             shape = shape,
             color = watermarkColor,
             modifier = Modifier
-                .size(96.dp)
+                .size(110.dp)
                 .align(Alignment.BottomEnd)
-                .offset(x = 20.dp, y = 20.dp),
+                .offset(x = 22.dp, y = 22.dp),
         )
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -908,14 +912,14 @@ private fun PulseStatCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 color = contentColor.copy(alpha = 0.80f),
                 maxLines = 1,
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
                 fontFamily = MonoFontFamily,
                 color = contentColor,
                 maxLines = 1,
@@ -924,7 +928,7 @@ private fun PulseStatCard(
             Text(
                 text = meta,
                 style = MaterialTheme.typography.labelSmall,
-                color = contentColor.copy(alpha = 0.75f),
+                color = contentColor.copy(alpha = 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -974,7 +978,7 @@ private fun ExpressiveFilterToggle(
 }
 
 @Composable
-private fun DiscoverTorrentCard(
+fun DiscoverTorrentCard(
     torrent: Torrent,
     posterUrl: String,
     bookmarked: Boolean,
@@ -987,59 +991,87 @@ private fun DiscoverTorrentCard(
     val scheme = MaterialTheme.colorScheme
     val sem = LocalSemanticColors.current
     val view = LocalView.current
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = scheme.surfaceContainerLowest,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(28.dp))
-            .clickable {
-                view.tickHaptic()
-                onOpen()
-            },
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 20.dp, bottomEnd = 20.dp)),
+        if (torrent.freeleech) {
+            Surface(
+                shape = TbdPillShape,
+                color = scheme.tertiaryContainer,
+                contentColor = scheme.onTertiaryContainer,
+                modifier = Modifier.padding(start = 4.dp),
             ) {
-                ExpressiveCategoryPoster(
-                    category = torrent.category,
-                    seedKey = torrent.id.ifBlank { torrent.title },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (posterUrl.isNotBlank() && !LocalDataSaver.current) {
-                    val context = LocalContext.current
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(posterUrl)
-                            .crossfade(true)
-                            .build(),
-                        imageLoader = TbdImages.loader(context),
-                        contentDescription = torrent.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = "Freeleech",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = buildString {
-                        append(torrent.category.ifBlank { "Release" })
-                        if (torrent.freeleech) append(" · Freeleech")
-                        if (torrent.added.isNotBlank()) append(" · ${torrent.added}")
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (torrent.freeleech) scheme.tertiary else scheme.primary,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        }
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = scheme.surfaceContainerLowest,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(28.dp))
+                .clickable {
+                    view.tickHaptic()
+                    onOpen()
+                },
+        ) {
+            Column {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 20.dp, bottomEnd = 20.dp)),
+                ) {
+                    ExpressiveCategoryPoster(
+                        category = torrent.category,
+                        seedKey = torrent.id.ifBlank { torrent.title },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (posterUrl.isNotBlank() && !LocalDataSaver.current) {
+                        val context = LocalContext.current
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(posterUrl)
+                                .crossfade(true)
+                                .build(),
+                            imageLoader = TbdImages.loader(context),
+                            contentDescription = torrent.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = buildString {
+                            append(torrent.category.ifBlank { "Release" })
+                            if (torrent.added.isNotBlank()) append(" · ${torrent.added}")
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (torrent.freeleech) scheme.tertiary else scheme.primary,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 Text(
                     text = torrent.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -1139,10 +1171,11 @@ private fun DiscoverTorrentCard(
             }
         }
     }
+    }
 }
 
 @Composable
-private fun DiscoverTorrentListRow(
+fun DiscoverTorrentListRow(
     torrent: Torrent,
     posterUrl: String,
     bookmarked: Boolean,
@@ -1194,11 +1227,35 @@ private fun DiscoverTorrentListRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
+            if (torrent.freeleech) {
+                Surface(
+                    shape = TbdPillShape,
+                    color = scheme.tertiaryContainer,
+                    contentColor = scheme.onTertiaryContainer,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(10.dp),
+                        )
+                        Text(
+                            text = "Freeleech",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
             Text(
                 text = buildString {
                     append(torrent.category.ifBlank { "Release" })
                     if (torrent.added.isNotBlank()) append(" · ${torrent.added}")
-                    if (torrent.freeleech) append(" · Freeleech")
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (torrent.freeleech) scheme.tertiary else scheme.primary,
