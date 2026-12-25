@@ -1023,7 +1023,6 @@ private fun DetailLayer(
     ) {
         saveableStates.SaveableStateProvider(routeKey(route)) {
             if (isTorrentSheet) {
-                val visibilityScope = this@AnimatedVisibility
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Dimmed clickable scrim letting the blurred previous page peek at top
                     val scrimInteraction = remember { MutableInteractionSource() }
@@ -1039,43 +1038,45 @@ private fun DetailLayer(
                     )
                     // Floating rounded-top modal sheet card
                     val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-                    val sheetSlideMod = with(visibilityScope) {
-                        Modifier.animateEnterExit(
-                            enter = if (reduced) EnterTransition.None
-                            else slideInVertically(
-                                animationSpec = TbdMotion.expressiveSpatial(
-                                    dampingRatio = 0.80f,
-                                    stiffness = Spring.StiffnessMediumLow,
-                                ),
-                                initialOffsetY = { it / 2 },
+                    val sheetVisible = remember { MutableTransitionState(false) }
+                    sheetVisible.targetState = true
+                    AnimatedVisibility(
+                        visibleState = sheetVisible,
+                        enter = if (reduced) EnterTransition.None
+                        else slideInVertically(
+                            animationSpec = TbdMotion.expressiveSpatial(
+                                dampingRatio = 0.80f,
+                                stiffness = Spring.StiffnessMediumLow,
                             ),
-                            exit = ExitTransition.None,
-                        )
-                    }
-                    Surface(
-                        shape = sheetShape,
-                        color = MaterialTheme.colorScheme.background,
-                        tonalElevation = 2.dp,
-                        shadowElevation = 16.dp,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .padding(top = 36.dp)
-                            .graphicsLayer {
-                                val progress = cardProgress().coerceIn(0f, 1f)
-                                translationY = progress * size.height * 0.45f
-                                val scale = 1f - progress * 0.04f
-                                scaleX = scale
-                                scaleY = scale
-                                alpha = 1f - progress * 0.35f
-                                shape = sheetShape
-                                clip = true
-                            }
-                            .then(sheetSlideMod)
-                            .imePadding(),
+                            initialOffsetY = { it / 2 },
+                        ),
+                        exit = ExitTransition.None,
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-                            RouteBody(route = route, state = state, vm = vm)
+                        Surface(
+                            shape = sheetShape,
+                            color = MaterialTheme.colorScheme.background,
+                            tonalElevation = 2.dp,
+                            shadowElevation = 16.dp,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(top = 36.dp)
+                                .graphicsLayer {
+                                    val progress = cardProgress().coerceIn(0f, 1f)
+                                    translationY = progress * size.height * 0.45f
+                                    val scale = 1f - progress * 0.04f
+                                    scaleX = scale
+                                    scaleY = scale
+                                    alpha = 1f - progress * 0.35f
+                                    shape = sheetShape
+                                    clip = true
+                                }
+                                .imePadding(),
+                        ) {
+                            Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                                RouteBody(route = route, state = state, vm = vm)
+                            }
                         }
                     }
                 }
