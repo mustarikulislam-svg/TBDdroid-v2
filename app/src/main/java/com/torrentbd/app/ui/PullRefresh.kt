@@ -1,29 +1,26 @@
 package com.torrentbd.app.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -34,65 +31,64 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
- * Material 3 Expressive style pull-to-refresh: drag down past the top of a scrollable
- * child to reveal a small contained indicator. Release past the threshold to run
- * [onRefresh]; the indicator stays parked until the caller clears [refreshing].
+ * Material 3 Expressive pull-to-refresh with a contained loading indicator.
  *
- * A pull is only armed by a drag that begins at the very top of the content: any drag
- * that first scrolls the content (even one that scrolls up to the top) is ignored for
- * the rest of that gesture, so scrolling never triggers a refresh by accident.
+ * Dragging down from the very top smoothly emerges an elevated tonal container
+ * (`48.dp` `CircleShape`, `primaryContainer`) holding an organic morphing polygon
+ * (`onPrimaryContainer`) whose rotation and contour morph continuously with drag
+ * progress. Releasing past the threshold springs the indicator to rest and runs
+ * the continuous morphing loading animation until [refreshing] clears.
  *
- * The pull advances in mechanical detents: the arrow snaps a notch and gives a crisp
- * tick every step of the way, a firmer bump when the threshold arms, and a confirm bump
- * when the finger lets go and the refresh actually starts. The indicator is only ever
- * shown for a refresh this pull triggered, so a page that opens while its first load is
- * running shows its own loader instead of a second, redundant pull spinner.
+ * Only drags that originate at the top edge arm a refresh; any gesture that scrolls
+ * content first is ignored for the remainder of that touch.
  */
 @Composable
-fun PullToRefresh(
+fun ExpressivePullToRefresh(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    topInset: Dp = 8.dp,
+    topInset: Dp = 12.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val reduced = rememberReducedMotion()
     val density = LocalDensity.current
     val view = LocalView.current
-    val threshold = with(density) { 76.dp.toPx() }
-    val maxPull = with(density) { 124.dp.toPx() }
-    val settle = with(density) { 54.dp.toPx() }
-    val maxOffset = with(density) { 76.dp.toPx() }
-    val detentStep = with(density) { 13.dp.toPx() }
-    var pull by remember { mutableFloatStateOf(0f) }
-    // True once this drag has moved the scrollable content; such a gesture can never
-    // turn into a pull when it reaches the top.
+    val scope = rememberCoroutineScope()
+
+    val thresholdPx = with(density) { 80.dp.toPx() }
+    val maxPullPx = with(density) { 136.dp.toPx() }
+    val hiddenYPx = with(density) { (-52).dp.toPx() }
+    val settleYPx = with(density) { (topInset + 10.dp).toPx() }
+    val overPullYPx = with(density) { 22.dp.toPx() }
+
+    val pullPx = remember { Animatable(0f) }
     var contentMoved by remember { mutableStateOf(false) }
-    // True only while this pull either armed or is waiting on a refresh it started. A
-    // refresh reported by the caller on its own (first page load, background reload)
-    // never raises the pull indicator.
     var pulled by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) }
+
     val currentOnRefresh by rememberUpdatedState(onRefresh)
     val currentRefreshing by rememberUpdatedState(refreshing)
+    val currentReduced by rememberUpdatedState(reduced)
 
-    val connection = remember(enabled, threshold, maxPull, detentStep, view) {
+    val connection = remember(enabled, thresholdPx, maxPullPx, view, scope) {
         object : NestedScrollConnection {
-            private var lastDetent = 0
-            private var armed = false
-
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!enabled || source != NestedScrollSource.Drag || pull <= 0f) return Offset.Zero
-                if (available.y < 0f) {
-                    val consumed = (-available.y).coerceAtMost(pull)
-                    pull -= consumed
-                    syncDetents()
-                    return Offset(0f, -consumed)
+                if (!enabled || source != NestedScrollSource.Drag || currentRefreshing) {
+                    return Offset.Zero
                 }
-                return Offset.Zero
+                val current = pullPx.value
+                if (current <= 0f || available.y >= 0f) return Offset.Zero
+                val consumed = (-available.y).coerceAtMost(current)
+                val next = (current - consumed).coerceAtLeast(0f)
+                scope.launch(start = CoroutineStart.UNDISPATCHED) { pullPx.snapTo(next) }
+                syncArmed(next)
+                return Offset(0f, -consumed)
             }
 
             override fun onPostScroll(
@@ -106,154 +102,160 @@ fun PullToRefresh(
                     return Offset.Zero
                 }
                 if (currentRefreshing || contentMoved || available.y <= 0f) return Offset.Zero
-                val resistance = 0.48f * (1f - (pull / maxPull).coerceIn(0f, 1f) * 0.55f)
-                pull = (pull + available.y * resistance).coerceAtMost(maxPull)
-                syncDetents()
+                val current = pullPx.value
+                // Smooth asymptotic rubber-band resistance with zero notched detents.
+                val ratio = (current / maxPullPx).coerceIn(0f, 1f)
+                val damping = 0.56f * (1f - ratio * 0.68f)
+                val next = (current + available.y * damping).coerceIn(0f, maxPullPx)
+                scope.launch(start = CoroutineStart.UNDISPATCHED) { pullPx.snapTo(next) }
+                syncArmed(next)
                 return Offset(0f, available.y)
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 val moved = contentMoved
+                val current = pullPx.value
+                val shouldRefresh = enabled && !moved && current >= thresholdPx && !currentRefreshing
                 contentMoved = false
                 if (!enabled) return Velocity.Zero
-                if (!moved && pull >= threshold && !currentRefreshing) {
+                if (shouldRefresh) {
                     pulled = true
+                    armed = false
                     view.confirmHaptic()
                     currentOnRefresh()
-                    animateTo(settle, reduced)
-                } else if (pull > 0f) {
-                    animateTo(0f, reduced)
+                    settleTo(thresholdPx)
+                } else if (current > 0f && !currentRefreshing) {
+                    armed = false
+                    settleTo(0f)
                 }
                 return Velocity.Zero
             }
 
-            /**
-             * Keeps the haptic state in step with the displayed pull: one tick per detent
-             * while the pull grows (and on the way back when a detent is released), plus a
-             * firmer activation bump the moment the threshold arms or disarms.
-             */
-            private fun syncDetents() {
-                val detent = (pull / detentStep).toInt()
-                val nowArmed = pull >= threshold
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                contentMoved = false
+                return Velocity.Zero
+            }
+
+            private fun syncArmed(value: Float) {
+                val nowArmed = value >= thresholdPx
                 if (nowArmed != armed) {
                     armed = nowArmed
                     if (nowArmed) view.thresholdActivateHaptic() else view.thresholdDeactivateHaptic()
-                } else if (detent != lastDetent) {
-                    view.detentHaptic()
                 }
-                lastDetent = detent
             }
 
-            private suspend fun animateTo(target: Float, instant: Boolean) {
-                if (instant) {
-                    pull = target
-                    return
+            private suspend fun settleTo(target: Float) {
+                if (currentReduced) {
+                    pullPx.snapTo(target)
+                } else {
+                    pullPx.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(
+                            dampingRatio = if (target > 0f) 0.66f else 0.84f,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
                 }
-                animate(
-                    initialValue = pull,
-                    targetValue = target,
-                    animationSpec = spring(
-                        dampingRatio = 0.82f,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                ) { value, _ -> pull = value }
             }
         }
     }
 
-    // Park the indicator only for a refresh this pull started, and dismiss it when the
-    // refresh finishes.
+    // Park the contained indicator for a refresh this pull triggered, and dismiss cleanly when done.
     LaunchedEffect(refreshing) {
         if (refreshing) {
-            if (pulled) {
-                if (reduced) {
-                    pull = settle
-                } else if (pull < settle) {
-                    animate(
-                        initialValue = pull,
-                        targetValue = settle,
-                        animationSpec = tween(160),
-                    ) { value, _ -> pull = value }
+            if (pulled && pullPx.value < thresholdPx) {
+                if (currentReduced) {
+                    pullPx.snapTo(thresholdPx)
+                } else {
+                    pullPx.animateTo(
+                        targetValue = thresholdPx,
+                        animationSpec = spring(
+                            dampingRatio = 0.68f,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
                 }
             }
-        } else if (pull > 0f) {
+        } else if (pulled || pullPx.value > 0f) {
             pulled = false
-            if (reduced) {
-                pull = 0f
+            armed = false
+            if (currentReduced) {
+                pullPx.snapTo(0f)
             } else {
-                animate(
-                    initialValue = pull,
+                pullPx.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(180),
-                ) { value, _ -> pull = value }
+                    animationSpec = tween(durationMillis = 200),
+                )
             }
         }
     }
 
-    // If the caller ignores the refresh (for example a reload that was already running),
-    // settle back instead of leaving the indicator parked forever.
+    // Guard against an ignored refresh call so the indicator never parks indefinitely.
     LaunchedEffect(pulled) {
         if (!pulled) return@LaunchedEffect
         delay(1200)
         if (!currentRefreshing) {
             pulled = false
-            if (pull > 0f) {
-                if (reduced) {
-                    pull = 0f
-                } else {
-                    animate(
-                        initialValue = pull,
-                        targetValue = 0f,
-                        animationSpec = tween(180),
-                    ) { value, _ -> pull = value }
-                }
+            armed = false
+            if (currentReduced) {
+                pullPx.snapTo(0f)
+            } else {
+                pullPx.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 200),
+                )
             }
         }
     }
 
-    Box(modifier.nestedScroll(connection)) {
+    val currentPull = pullPx.value
+    val isRefreshingNow = refreshing && pulled
+    val showIndicator = currentPull > 0.5f || isRefreshingNow
+
+    Box(modifier.clipToBounds().nestedScroll(connection)) {
         content()
-        if (pull > 0f || (refreshing && pulled)) {
-            val shown = (pull / 14f).coerceIn(0f, 1f)
-            val armed = (refreshing && pulled) || pull >= threshold
-            // Quantised arrow rotation: the icon snaps from notch to notch with each tick
-            // instead of gliding continuously, which is what makes the pull feel ratcheted.
-            val notches = (threshold / detentStep).coerceAtLeast(1f)
-            val detentIndex = (pull / detentStep).toInt().coerceAtMost(notches.toInt())
-            val rotation = (detentIndex / notches * 180f).coerceIn(0f, 180f)
-            Box(
+        if (showIndicator) {
+            val fraction = if (isRefreshingNow) 1f else (currentPull / thresholdPx).coerceIn(0f, 1.7f)
+            val baseProgress = fraction.coerceIn(0f, 1f)
+            val overPull = (fraction - 1f).coerceIn(0f, 0.7f) / 0.7f
+            val indicatorY = hiddenYPx + (settleYPx - hiddenYPx) * baseProgress + overPullYPx * overPull
+            val scale = when {
+                isRefreshingNow -> 1f
+                fraction >= 1f -> 1f + overPull * 0.06f
+                else -> 0.38f + 0.62f * baseProgress
+            }
+            val alpha = if (isRefreshingNow) 1f else (baseProgress * 2.1f).coerceIn(0f, 1f)
+            val scheme = MaterialTheme.colorScheme
+
+            Surface(
+                shape = CircleShape,
+                color = scheme.primaryContainer,
+                contentColor = scheme.onPrimaryContainer,
+                tonalElevation = 3.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = topInset)
+                    .size(48.dp)
                     .graphicsLayer {
-                        translationY = (pull * 0.5f).coerceAtMost(maxOffset)
-                        alpha = shown
-                        val scale = 0.72f + 0.28f * shown
+                        translationY = indicatorY
                         scaleX = scale
                         scaleY = scale
+                        this.alpha = alpha
                     },
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    tonalElevation = 3.dp,
-                    shadowElevation = 3.dp,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (armed) {
-                            ExpressiveLoader(size = 24.dp, contained = false)
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.ArrowDownward,
-                                contentDescription = "Pull to refresh",
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .graphicsLayer { rotationZ = rotation },
-                            )
-                        }
+                Box(contentAlignment = Alignment.Center) {
+                    if (isRefreshingNow) {
+                        ExpressiveMorph(
+                            color = scheme.onPrimaryContainer,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    } else {
+                        LoadingMorph(
+                            modifier = Modifier.size(28.dp),
+                            color = scheme.onPrimaryContainer,
+                            rotation = if (reduced) 0f else fraction * 260f,
+                            shapePhase = if (reduced) 0f else baseProgress * 3f,
+                        )
                     }
                 }
             }

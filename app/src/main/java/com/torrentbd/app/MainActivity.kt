@@ -158,7 +158,7 @@ import com.torrentbd.app.ui.MediaDetailScreen
 import com.torrentbd.app.ui.MyDownloadsScreen
 import com.torrentbd.app.ui.NotificationsScreen
 import com.torrentbd.app.ui.NoticeBanner
-import com.torrentbd.app.ui.PullToRefresh
+import com.torrentbd.app.ui.ExpressivePullToRefresh
 import com.torrentbd.app.ui.ProfileAvatar
 import com.torrentbd.app.ui.ScrollToTopHost
 import com.torrentbd.app.ui.ProfileScreen
@@ -395,8 +395,9 @@ private data class RefreshSpec(
 )
 
 /**
- * Pull-to-refresh only applies to list/overview routes. Detail pages and the settings tab
- * return null so their own scrolling is never intercepted.
+ * Pull-to-refresh is intentionally scoped to live feeds and dynamic lists only.
+ * Detail sheets, chat threads, static guides/references, local downloads, and Settings
+ * return null so pull-to-refresh never fights their scrolling or gestures.
  */
 private fun refreshSpecFor(route: Route, state: UiState, vm: MainViewModel): RefreshSpec? = when (route) {
     is Route.Tab -> when (route.index) {
@@ -405,11 +406,28 @@ private fun refreshSpecFor(route: Route, state: UiState, vm: MainViewModel): Ref
             vm.loadHomeTorrents(reset = true, keepContent = true)
         }
         1 -> RefreshSpec(state.busy) { vm.search(reset = true, keepContent = true) }
-        2 -> RefreshSpec(state.forumsLoading) { vm.loadForums(force = true) }
-        3 -> RefreshSpec(state.profileLoading) { vm.loadProfile(force = true) }
-        else -> null
+        2 -> if (!state.hideBottomBar) {
+            RefreshSpec(state.forumsLoading || state.mailboxLoading) {
+                vm.loadForums(force = true)
+                vm.loadMailbox(force = true)
+            }
+        } else null
+        3 -> when (state.vaultTab) {
+            0 -> RefreshSpec(state.profileLoading || state.hnrLoading) {
+                vm.loadProfile(force = true)
+                vm.loadHnr()
+            }
+            1 -> RefreshSpec(state.activityLoading) { vm.loadActivityFull() }
+            2 -> RefreshSpec(state.hnrLoading) { vm.loadHnr() }
+            3 -> RefreshSpec(state.seedbonusLoading) { vm.loadSeedbonus() }
+            4 -> RefreshSpec(state.bookmarksLoading || state.downloadHistoryLoading) {
+                vm.loadBookmarks(force = true)
+                vm.loadDownloadHistory(reset = true, keepContent = true)
+            }
+            else -> null // Guide tab (5) is static reference documentation.
+        }
+        else -> null // Settings tab (4).
     }
-    Route.Profile -> RefreshSpec(state.profileLoading) { vm.loadProfile(force = true) }
     is Route.Filmography -> RefreshSpec(state.filmographyLoading) {
         vm.loadFilmography(reset = true, keepContent = true)
     }
@@ -419,10 +437,7 @@ private fun refreshSpecFor(route: Route, state: UiState, vm: MainViewModel): Ref
     Route.Featured -> RefreshSpec(state.featuredLoading) {
         vm.openFeatured(state.featuredPrevious, keepContent = true)
     }
-    is Route.Torrent -> if (state.torrentDetail != null) {
-        RefreshSpec(state.torrentDetailLoading) { vm.refreshTorrent() }
-    } else null
-    is Route.Over -> when (val overlay = route.overlay) {
+    is Route.Over -> when (route.overlay) {
         Overlay.Bookmarks -> RefreshSpec(state.bookmarksLoading) { vm.loadBookmarks(force = true) }
         Overlay.DownloadHistory -> RefreshSpec(state.downloadHistoryLoading) {
             vm.loadDownloadHistory(reset = true, keepContent = true)
@@ -439,16 +454,26 @@ private fun refreshSpecFor(route: Route, state: UiState, vm: MainViewModel): Ref
         Overlay.BonusHistory -> RefreshSpec(state.bonusHistoryLoading) {
             vm.loadBonusHistory(reset = true, keepContent = true)
         }
-        Overlay.BonusBreakdown -> RefreshSpec(state.seedRatesLoading) { vm.loadBonusBreakdown() }
         Overlay.Hnr -> RefreshSpec(state.hnrLoading) { vm.loadHnr() }
-        is Overlay.Reference -> RefreshSpec(state.referenceLoading) { vm.retryReference() }
-        Overlay.UserClasses -> RefreshSpec(state.userClassesLoading) { vm.loadUserClasses() }
-        Overlay.Teams -> RefreshSpec(state.teamsLoading) { vm.loadTeams() }
-        Overlay.Mailbox -> RefreshSpec(state.mailboxLoading) { vm.loadMailbox(force = true) }
-        Overlay.MyDownloads -> RefreshSpec(false) { vm.refreshLocalDownloads() }
-        is Overlay.ReferenceArticle, is Overlay.RequestDetail -> null
+        Overlay.Mailbox -> if (!state.hideBottomBar) {
+            RefreshSpec(state.mailboxLoading) { vm.loadMailbox(force = true) }
+        } else null
+        Overlay.BonusBreakdown,
+        is Overlay.Reference,
+        is Overlay.ReferenceArticle,
+        is Overlay.RequestDetail,
+        Overlay.UserClasses,
+        Overlay.Teams,
+        Overlay.MyDownloads,
+        -> null
     }
-    else -> null
+    Route.Profile,
+    is Route.Member,
+    is Route.Torrent,
+    is Route.Topic,
+    is Route.Board,
+    is Route.Media,
+    -> null
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1127,7 +1152,7 @@ private fun DetailLayer(
 private fun RouteBody(route: Route, state: UiState, vm: MainViewModel) {
     val refresh = refreshSpecFor(route, state, vm)
     if (refresh != null) {
-        PullToRefresh(
+        ExpressivePullToRefresh(
             refreshing = refresh.refreshing,
             onRefresh = refresh.onRefresh,
             modifier = Modifier.fillMaxSize(),

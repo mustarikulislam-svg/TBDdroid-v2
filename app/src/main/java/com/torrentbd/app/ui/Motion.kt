@@ -217,7 +217,7 @@ fun ExpressiveLoader(
 }
 
 @Composable
-private fun ExpressiveMorph(color: Color, modifier: Modifier) {
+internal fun ExpressiveMorph(color: Color, modifier: Modifier) {
     if (rememberReducedMotion()) {
         LoadingMorph(modifier, color, rotation = 0f, shapePhase = 0f)
         return
@@ -245,7 +245,7 @@ private fun ExpressiveMorph(color: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun LoadingMorph(modifier: Modifier, color: Color, rotation: Float, shapePhase: Float) {
+internal fun LoadingMorph(modifier: Modifier, color: Color, rotation: Float, shapePhase: Float) {
     Canvas(modifier) {
         val radius = size.minDimension / 2f
         val samples = 96
