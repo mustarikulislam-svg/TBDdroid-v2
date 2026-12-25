@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -192,27 +193,29 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // 1. Taller Non-Clickable Expressive Profile Hero Card (matches VaultView.tsx)
+        // 1. Taller Non-Clickable Expressive Profile Hero Card (matches Vault preview)
         item("heroProfile") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 390.dp)
                     .clip(RoundedCornerShape(32.dp))
                     .background(scheme.primaryContainer),
             ) {
                 OrganicShapeView(
                     shape = OrganicShape.SOFT_BURST,
-                    color = scheme.primary.copy(alpha = 0.16f),
+                    color = scheme.primary.copy(alpha = 0.20f),
                     modifier = Modifier
-                        .size(228.dp)
-                        .align(Alignment.TopEnd)
-                        .offset(x = 56.dp, y = (-48).dp),
+                        .size(216.dp)
+                        .align(Alignment.TopCenter)
+                        .offset(y = 18.dp),
                 )
                 Column(
                     modifier = Modifier
+                        .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                        .padding(horizontal = 24.dp, vertical = 26.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -221,7 +224,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                         ExpressiveAvatar(
                             label = profile?.username?.ifBlank { "Member" } ?: "T",
                             imageUrl = profile?.avatarUrl.orEmpty(),
-                            size = 80.dp,
+                            size = 84.dp,
                             shape = OrganicShape.SCALLOP,
                             containerColor = scheme.surfaceContainerLowest,
                             contentColor = scheme.primary,
@@ -268,8 +271,6 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                         }
                     }
 
-                    HorizontalDivider(color = scheme.onPrimaryContainer.copy(alpha = 0.14f))
-
                     // 3-Column Uploaded / Downloaded / Ratio
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -282,7 +283,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                         ).forEach { (label, value) ->
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Text(
                                     text = label,
@@ -300,30 +301,6 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                                 )
                             }
                         }
-                    }
-
-                    // Secondary Swarm / H&R summary line
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Swarm: $seedingCount seeding · $leechingCount leeching",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = MonoFontFamily,
-                            color = scheme.onPrimaryContainer.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = if (hnrCount == 0) "H&R Clear" else "$hnrCount H&R",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = MonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onPrimaryContainer,
-                        )
                     }
                 }
             }

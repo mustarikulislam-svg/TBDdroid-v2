@@ -242,17 +242,17 @@ fun UpdateNotice(
 }
 
 /**
- * Full-screen Material 3 Expressive Installer Card shown immediately after the
- * Update Available dialog closes. Downloads the real signed APK from GitHub
- * Releases, verifies it, and opens Android's installer.
+ * Simple inline Material 3 Expressive update progress card used inside Settings
+ * and as a compact non-intrusive bottom card while downloading outside Settings.
  */
 @Composable
-fun FullScreenUpdateInstaller(
+fun InlineUpdateProgressCard(
     state: UpdateInstallState,
     onRetry: () -> Unit,
     onGrantPermission: () -> Unit,
     onInstallApk: () -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val release = state.release ?: return
     val view = LocalView.current
@@ -261,15 +261,9 @@ fun FullScreenUpdateInstaller(
     val animatedProgress by animateFloatAsState(
         targetValue = state.progress.coerceIn(0f, 1f),
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "apkProgress",
+        label = "inlineApkProgress",
     )
-    val spin = rememberInfiniteTransition(label = "installerAmbient")
-    val ambientAngle by spin.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart),
-        label = "ambientAngle",
-    )
+    val spin = rememberInfiniteTransition(label = "inlineUpdateStripe")
     val stripeShift by spin.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
@@ -277,379 +271,226 @@ fun FullScreenUpdateInstaller(
         label = "stripeShift",
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(scheme.background),
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = scheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        shadowElevation = 4.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(24.dp)),
     ) {
-        // Soft ambient organic geometry behind the installer card.
-        Canvas(Modifier.fillMaxSize()) {
-            val angle = if (reduced) 0f else ambientAngle
-            rotate(degrees = angle, pivot = Offset(size.width * 0.9f, size.height * 0.14f)) {
-                drawCircle(
-                    color = scheme.primaryContainer.copy(alpha = 0.48f),
-                    radius = size.minDimension * 0.46f,
-                    center = Offset(size.width * 0.9f, size.height * 0.14f),
-                )
-            }
-            rotate(degrees = -angle * 0.6f, pivot = Offset(size.width * 0.1f, size.height * 0.88f)) {
-                drawCircle(
-                    color = scheme.tertiaryContainer.copy(alpha = 0.42f),
-                    radius = size.minDimension * 0.4f,
-                    center = Offset(size.width * 0.1f, size.height * 0.88f),
-                )
-            }
-        }
-
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            when (state.stage) {
+                                InstallStage.ERROR -> scheme.errorContainer
+                                InstallStage.NEEDS_PERMISSION -> scheme.tertiaryContainer
+                                else -> scheme.primaryContainer
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    TbdFlowMark(size = 34.dp)
+                    when (state.stage) {
+                        InstallStage.ERROR -> Icon(
+                            imageVector = Icons.Outlined.ErrorOutline,
+                            contentDescription = null,
+                            tint = scheme.onErrorContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        InstallStage.NEEDS_PERMISSION -> Icon(
+                            imageVector = Icons.Outlined.Security,
+                            contentDescription = null,
+                            tint = scheme.onTertiaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        InstallStage.READY -> Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = scheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        else -> ExpressiveLoader(
+                            size = 20.dp,
+                            color = scheme.onPrimaryContainer,
+                            contained = false,
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "TBD Flow Updater",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = scheme.onBackground,
+                        text = when (state.stage) {
+                            InstallStage.DOWNLOADING -> "Downloading ${release.tag.ifBlank { "v${release.version}" }}"
+                            InstallStage.VERIFYING -> "Verifying update…"
+                            InstallStage.PREPARING -> "Preparing installer…"
+                            InstallStage.READY -> "Update ready to install"
+                            InstallStage.NEEDS_PERMISSION -> "Allow app installs"
+                            InstallStage.ERROR -> "Update failed"
+                            InstallStage.IDLE -> ""
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = when (state.stage) {
+                            InstallStage.DOWNLOADING -> {
+                                if (state.totalBytes > 0L) {
+                                    "${UpdateInstaller.formatBytes(state.bytesRead)} / ${UpdateInstaller.formatBytes(state.totalBytes)}"
+                                } else {
+                                    "${UpdateInstaller.formatBytes(state.bytesRead)} downloaded"
+                                }
+                            }
+                            InstallStage.VERIFYING -> "Checking APK integrity…"
+                            InstallStage.PREPARING -> "Opening Android package installer…"
+                            InstallStage.READY -> release.apkName.ifBlank { "TBD-Flow-${release.version}.apk" }
+                            InstallStage.NEEDS_PERMISSION -> "Grant permission to install updates"
+                            InstallStage.ERROR -> state.error ?: "Download could not complete."
+                            InstallStage.IDLE -> ""
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(scheme.surfaceContainerHigh),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Close",
-                        tint = scheme.onSurface,
+                if (state.stage != InstallStage.DOWNLOADING && state.stage != InstallStage.VERIFYING) {
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Dismiss",
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "${(animatedProgress * 100f).toInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontFamily = MonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.primary,
                     )
                 }
             }
 
-            Spacer(Modifier.weight(1f))
-
-            Surface(
-                shape = RoundedCornerShape(36.dp),
-                color = scheme.surfaceContainerLow,
-                tonalElevation = 2.dp,
-                shadowElevation = 6.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, scheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(36.dp)),
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+            if (state.stage == InstallStage.DOWNLOADING || state.stage == InstallStage.VERIFYING || state.stage == InstallStage.PREPARING) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(TbdPillShape)
+                        .background(scheme.surfaceContainerLowest),
                 ) {
-                    AnimatedContent(
-                        targetState = state.stage,
-                        transitionSpec = {
-                            (fadeIn(tween(240)) + scaleIn(initialScale = 0.8f)) togetherWith fadeOut(tween(140))
-                        },
-                        label = "installerHero",
-                    ) { stage ->
-                        when (stage) {
-                            InstallStage.READY -> {
-                                TbdFlowMark(
-                                    size = 86.dp,
-                                    containerColor = scheme.primary,
-                                    contentColor = scheme.onPrimary,
-                                )
-                            }
-                            InstallStage.ERROR -> {
-                                Box(
-                                    modifier = Modifier
-                                        .size(86.dp)
-                                        .clip(RoundedCornerShape(28.dp))
-                                        .background(scheme.errorContainer),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ErrorOutline,
-                                        contentDescription = null,
-                                        tint = scheme.onErrorContainer,
-                                        modifier = Modifier.size(42.dp),
-                                    )
-                                }
-                            }
-                            InstallStage.NEEDS_PERMISSION -> {
-                                Box(
-                                    modifier = Modifier
-                                        .size(86.dp)
-                                        .clip(RoundedCornerShape(28.dp))
-                                        .background(scheme.tertiaryContainer),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Security,
-                                        contentDescription = null,
-                                        tint = scheme.onTertiaryContainer,
-                                        modifier = Modifier.size(40.dp),
-                                    )
-                                }
-                            }
-                            else -> {
-                                ExpressiveLoader(size = 84.dp)
-                            }
-                        }
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = when (state.stage) {
-                                InstallStage.DOWNLOADING -> "Downloading ${release.tag.ifBlank { "v${release.version}" }}"
-                                InstallStage.VERIFYING -> "Verifying package…"
-                                InstallStage.PREPARING -> "Preparing installer…"
-                                InstallStage.READY -> "Ready to install"
-                                InstallStage.NEEDS_PERMISSION -> "Allow installs"
-                                InstallStage.ERROR -> "Update failed"
-                                InstallStage.IDLE -> ""
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = when (state.stage) {
-                                InstallStage.DOWNLOADING -> {
-                                    if (state.totalBytes > 0L) {
-                                        "${UpdateInstaller.formatBytes(state.bytesRead)} of ${UpdateInstaller.formatBytes(state.totalBytes)}"
-                                    } else {
-                                        "${UpdateInstaller.formatBytes(state.bytesRead)} downloaded"
-                                    }
-                                }
-                                InstallStage.VERIFYING -> "Checking APK integrity before opening Android installer."
-                                InstallStage.PREPARING -> "Handing the signed package to Android."
-                                InstallStage.READY -> "Tap Install APK if Android didn't open the installer automatically."
-                                InstallStage.NEEDS_PERMISSION -> "Grant TBD Flow permission to install updates from GitHub Releases."
-                                InstallStage.ERROR -> state.error ?: "Could not complete the download."
-                                InstallStage.IDLE -> ""
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-
-                    // Thick M3 Expressive striped progress bar
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(18.dp)
-                                .clip(TbdPillShape)
-                                .background(scheme.surfaceContainerHighest),
-                        ) {
-                            Canvas(Modifier.fillMaxSize()) {
-                                val fillW = size.width * animatedProgress
-                                if (fillW > 2f) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val fillW = size.width * animatedProgress
+                        if (fillW > 2f) {
+                            drawLine(
+                                color = scheme.primary,
+                                start = Offset(0f, size.height / 2f),
+                                end = Offset(fillW, size.height / 2f),
+                                strokeWidth = size.height,
+                                cap = StrokeCap.Round,
+                            )
+                            if (state.stage == InstallStage.DOWNLOADING && !reduced) {
+                                val stripeStep = 22.dp.toPx()
+                                val offset = stripeShift * stripeStep
+                                var x = -stripeStep + offset
+                                while (x < fillW) {
                                     drawLine(
-                                        color = if (state.stage == InstallStage.ERROR) scheme.error else scheme.primary,
-                                        start = Offset(0f, size.height / 2f),
-                                        end = Offset(fillW, size.height / 2f),
-                                        strokeWidth = size.height,
+                                        color = Color.White.copy(alpha = 0.25f),
+                                        start = Offset(x, size.height),
+                                        end = Offset(x + stripeStep * 0.45f, 0f),
+                                        strokeWidth = 4.dp.toPx(),
                                         cap = StrokeCap.Round,
                                     )
-                                    if (state.stage == InstallStage.DOWNLOADING && !reduced) {
-                                        val stripeStep = 28.dp.toPx()
-                                        val offset = stripeShift * stripeStep
-                                        var x = -stripeStep + offset
-                                        while (x < fillW) {
-                                            drawLine(
-                                                color = Color.White.copy(alpha = 0.22f),
-                                                start = Offset(x, size.height),
-                                                end = Offset(x + stripeStep * 0.45f, 0f),
-                                                strokeWidth = 6.dp.toPx(),
-                                                cap = StrokeCap.Round,
-                                            )
-                                            x += stripeStep
-                                        }
-                                    }
+                                    x += stripeStep
                                 }
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = release.apkName.ifBlank { "TBD-Flow-${release.version}.apk" },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "${(animatedProgress * 100f).toInt()}%",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = scheme.primary,
-                            )
-                        }
-                    }
-
-                    // 4-step verification progress row
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(scheme.surfaceContainerLowest)
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        InstallerStepRow(
-                            label = "Download signed APK",
-                            done = state.stage != InstallStage.DOWNLOADING && state.stage != InstallStage.ERROR,
-                            active = state.stage == InstallStage.DOWNLOADING,
-                        )
-                        InstallerStepRow(
-                            label = "Verify package signature & structure",
-                            done = state.stage == InstallStage.PREPARING || state.stage == InstallStage.READY || state.stage == InstallStage.NEEDS_PERMISSION,
-                            active = state.stage == InstallStage.VERIFYING,
-                        )
-                        InstallerStepRow(
-                            label = "Prepare Android installer",
-                            done = state.stage == InstallStage.READY,
-                            active = state.stage == InstallStage.PREPARING || state.stage == InstallStage.NEEDS_PERMISSION,
-                        )
-                    }
-
-                    // Action buttons per stage
-                    when (state.stage) {
-                        InstallStage.READY -> {
-                            Button(
-                                onClick = {
-                                    view.confirmHaptic()
-                                    onInstallApk()
-                                },
-                                shape = TbdPillShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp),
-                            ) {
-                                Icon(Icons.Outlined.InstallMobile, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Install APK", style = MaterialTheme.typography.titleSmall)
-                            }
-                        }
-                        InstallStage.NEEDS_PERMISSION -> {
-                            Button(
-                                onClick = {
-                                    view.confirmHaptic()
-                                    onGrantPermission()
-                                },
-                                shape = TbdPillShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp),
-                            ) {
-                                Icon(Icons.Outlined.Security, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Open Install Permission", style = MaterialTheme.typography.titleSmall)
-                            }
-                            OutlinedButton(
-                                onClick = onInstallApk,
-                                shape = TbdPillShape,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("I allowed it — install now")
-                            }
-                        }
-                        InstallStage.ERROR -> {
-                            Button(
-                                onClick = {
-                                    view.confirmHaptic()
-                                    onRetry()
-                                },
-                                shape = TbdPillShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(52.dp),
-                            ) {
-                                Text("Retry download")
-                            }
-                        }
-                        else -> {
-                            OutlinedButton(
-                                onClick = onClose,
-                                shape = TbdPillShape,
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.onSurfaceVariant),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("Hide to background")
                             }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "Signed releases from mustarikulislam-svg/TBDdroid-v2",
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun InstallerStepRow(label: String, done: Boolean, active: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(
-                    when {
-                        done -> scheme.primary
-                        active -> scheme.primaryContainer
-                        else -> scheme.surfaceContainerHigh
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                done -> Icon(
-                    imageVector = Icons.Outlined.Check,
-                    contentDescription = null,
-                    tint = scheme.onPrimary,
-                    modifier = Modifier.size(14.dp),
-                )
-                active -> ExpressiveLoader(size = 14.dp, contained = false)
+            when (state.stage) {
+                InstallStage.READY -> {
+                    Button(
+                        onClick = {
+                            view.confirmHaptic()
+                            onInstallApk()
+                        },
+                        shape = TbdPillShape,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Outlined.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Install APK", fontWeight = FontWeight.Bold)
+                    }
+                }
+                InstallStage.NEEDS_PERMISSION -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                view.confirmHaptic()
+                                onGrantPermission()
+                            },
+                            shape = TbdPillShape,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Allow installs", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onInstallApk,
+                            shape = TbdPillShape,
+                        ) {
+                            Text("Install")
+                        }
+                    }
+                }
+                InstallStage.ERROR -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                view.confirmHaptic()
+                                onRetry()
+                            },
+                            shape = TbdPillShape,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Retry")
+                        }
+                        OutlinedButton(
+                            onClick = onClose,
+                            shape = TbdPillShape,
+                        ) {
+                            Text("Close")
+                        }
+                    }
+                }
+                else -> Unit
             }
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (active || done) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (done || active) scheme.onSurface else scheme.onSurfaceVariant,
-        )
     }
 }

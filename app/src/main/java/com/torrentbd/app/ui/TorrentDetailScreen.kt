@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,14 +33,19 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,7 +66,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
@@ -76,9 +81,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -105,34 +113,108 @@ import com.torrentbd.app.UiState
  */
 @Composable
 fun TorrentDetailScreen(detail: TorrentDetail?, state: UiState, vm: MainViewModel) {
-    when {
-        detail == null && state.torrentDetailLoading -> {
-            LoadingScreen("Loading torrent…")
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background),
+    ) {
+        // Centered modal sheet drag handle bar
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(TbdPillShape)
+                    .background(scheme.outlineVariant.copy(alpha = 0.55f)),
+            )
         }
 
-        detail == null -> {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(32.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = state.error ?: "Could not load this torrent.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = vm::retryTorrent, shape = TbdPillShape) { Text("Retry") }
+        when {
+            detail == null && state.torrentDetailLoading -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh)
+                            .clickable {
+                                view.tickHaptic()
+                                vm.closeTorrent()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Close",
+                            tint = scheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                LoadingScreen("Loading torrent…")
             }
-        }
 
-        else -> TorrentDetailContent(detail, state, vm)
+            detail == null -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh)
+                            .clickable {
+                                view.tickHaptic()
+                                vm.closeTorrent()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Close",
+                            tint = scheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(32.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = state.error ?: "Could not load this torrent.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(onClick = vm::retryTorrent, shape = TbdPillShape) { Text("Retry") }
+                }
+            }
+
+            else -> TorrentDetailContent(detail, state, vm)
+        }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: MainViewModel) {
+private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: MainViewModel) {
     val scheme = MaterialTheme.colorScheme
     val sem = LocalSemanticColors.current
     val clipboard = LocalClipboardManager.current
@@ -144,7 +226,8 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
         else listOf(DetailSection("Details", detail.info))
     }
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
-    var visibleComments by remember(detail.id) { mutableStateOf(4) }
+    var visibleComments by remember(detail.id) { mutableStateOf(6) }
+    var dlMenuOpen by remember(detail.id) { mutableStateOf(false) }
     var expandedMediaTitle by remember(detail.id) {
         mutableStateOf(detail.mediaInfo.firstOrNull()?.title.orEmpty())
     }
@@ -170,7 +253,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
         detail.leechers?.toString() ?: findDetailRow(allMetaRows, "leecher")
     }
     val completedStat = remember(detail, allMetaRows) {
-        detail.completed?.toString()
+        detail.completed?.let { "%,d".format(it) }
             ?: findDetailRow(allMetaRows, "completed")
             ?: findDetailRow(allMetaRows, "snatch")
             ?: findDetailRow(allMetaRows, "times")
@@ -208,217 +291,153 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
     var slot = 0
     fun nextSlot(): Int = slot++
 
+    // Pinned Sticky Header matching preview screenshots (title, category · added, circular X close button)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 22.dp, end = 18.dp, top = 8.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = detail.title,
+                style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 29.sp),
+                fontWeight = FontWeight.ExtraBold,
+                color = scheme.onBackground,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            val subtitle = listOfNotNull(categoryStat, addedStat).joinToString(" · ")
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHigh)
+                .clickable {
+                    view.tickHaptic()
+                    vm.closeTorrent()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = "Close",
+                tint = scheme.onSurface,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.25f))
+
     LazyColumn(
         state = rememberScrollToTopListState(),
         modifier = Modifier
-            .fillMaxSize()
+            .weight(1f)
+            .fillMaxWidth()
             .background(scheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 124.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 48.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // 1. Hero Artwork Backdrop + Title Header
+        // 1. Clean 16:9 Poster Thumbnail (matches preview screenshot)
         item(key = "hero-artwork") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .staggeredAppear(nextSlot()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(
-                            if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
-                                Color(0xFF10131C)
-                            } else {
-                                scheme.surfaceContainer
-                            },
-                        ),
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(scheme.surfaceContainer),
                 ) {
+                    ExpressiveCategoryPoster(
+                        category = categoryStat.orEmpty(),
+                        seedKey = detail.id.ifBlank { detail.title },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
                         val context = LocalContext.current
-                        val bgModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            Modifier.fillMaxSize().blur(22.dp).alpha(0.92f)
-                        } else {
-                            Modifier.fillMaxSize().alpha(0.68f)
-                        }
                         AsyncImage(
                             model = ImageRequest.Builder(context)
                                 .data(resolvedPoster)
                                 .crossfade(true)
                                 .build(),
                             imageLoader = TbdImages.loader(context),
-                            contentDescription = null,
+                            contentDescription = detail.title,
                             contentScale = ContentScale.Crop,
-                            modifier = bgModifier,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to Color.Black.copy(alpha = 0.20f),
-                                        0.55f to Color.Black.copy(alpha = 0.50f),
-                                        1f to Color.Black.copy(alpha = 0.86f),
-                                    ),
-                                ),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(88.dp)
-                                    .aspectRatio(2f / 3f)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
-                                    .background(scheme.surfaceContainerHighest),
-                            ) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(resolvedPoster)
-                                        .crossfade(true)
-                                        .build(),
-                                    imageLoader = TbdImages.loader(context),
-                                    contentDescription = detail.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                val eyebrow = listOfNotNull(categoryStat, addedStat).joinToString(" · ")
-                                if (eyebrow.isNotBlank()) {
-                                    Text(
-                                        text = eyebrow,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFFFD49E),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text(
-                                    text = detail.title,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.semantics { heading() },
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    if (detail.imdbRating.isNotBlank()) {
-                                        ImdbRatingBadge(
-                                            rating = detail.imdbRating,
-                                            url = detail.imdbUrl,
-                                        )
-                                    }
-                                    if (detail.freeleech) {
-                                        Surface(
-                                            shape = TbdPillShape,
-                                            color = sem.success.copy(alpha = 0.22f),
-                                        ) {
-                                            Text(
-                                                text = "Freeleech",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFB7F4C8),
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            )
-                                        }
-                                    }
-                                    if (state.torrentDetailOffline) {
-                                        OfflineChip()
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        ExpressiveCategoryPoster(
-                            category = categoryStat.orEmpty(),
-                            seedKey = detail.id.ifBlank { detail.title },
                             modifier = Modifier.fillMaxSize(),
                         )
-                        Box(
+                    }
+                    if (detail.freeleech) {
+                        Surface(
+                            shape = TbdPillShape,
+                            color = scheme.tertiaryContainer.copy(alpha = 0.94f),
+                            contentColor = scheme.onTertiaryContainer,
+                            shadowElevation = 2.dp,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to Color.Transparent,
-                                        1f to Color.Black.copy(alpha = 0.72f),
-                                    ),
-                                ),
-                        )
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                .align(Alignment.TopStart)
+                                .padding(12.dp),
                         ) {
-                            Text(
-                                text = detail.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.semantics { heading() },
-                            )
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (detail.imdbRating.isNotBlank()) {
-                                    ImdbRatingBadge(rating = detail.imdbRating, url = detail.imdbUrl)
-                                }
-                                if (detail.freeleech) {
-                                    Surface(
-                                        shape = TbdPillShape,
-                                        color = sem.success.copy(alpha = 0.22f),
-                                    ) {
-                                        Text(
-                                            text = "Freeleech",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFB7F4C8),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        )
-                                    }
-                                }
-                                if (state.torrentDetailOffline) {
-                                    OfflineChip()
-                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = "Freeleech",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
+                        }
+                    }
+                    if (state.torrentDetailOffline) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp),
+                        ) {
+                            OfflineChip()
                         }
                     }
                 }
 
-                // 2. Rounded-[24dp] Tonal Stats Card (matches TorrentDetailModal.tsx:130-188)
+                // 2. Rounded-[26dp] Stats & Split Download Card (exact match to preview)
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(26.dp),
                     color = scheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             DetailStatCell(
                                 label = "Size",
@@ -435,20 +454,20 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = seedersStat ?: "0",
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleLarge,
                                             fontFamily = MonoFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             color = sem.success,
                                         )
                                         Text(
                                             text = " / ",
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleLarge,
                                             fontFamily = MonoFontFamily,
-                                            color = scheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                            color = scheme.onSurfaceVariant.copy(alpha = 0.55f),
                                         )
                                         Text(
                                             text = leechersStat ?: "0",
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleLarge,
                                             fontFamily = MonoFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             color = scheme.onSurface,
@@ -457,7 +476,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                 } else {
                                     Text(
                                         text = "—",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleLarge,
                                         fontFamily = MonoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         color = scheme.onSurface,
@@ -467,43 +486,60 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             DetailStatCell(
                                 label = "Completed",
                                 value = completedStat ?: "—",
                                 modifier = Modifier.weight(1f),
                             )
+                            val fourthLabel = when {
+                                (detail.seedbonusGifted ?: 0) > 0 -> "SB Gifted"
+                                (detail.views ?: 0) > 0 -> "Views"
+                                else -> "Category"
+                            }
+                            val fourthValue = when {
+                                (detail.seedbonusGifted ?: 0) > 0 -> "%,d".format(detail.seedbonusGifted)
+                                (detail.views ?: 0) > 0 -> "%,d".format(detail.views)
+                                else -> categoryStat ?: "Release"
+                            }
                             DetailStatCell(
-                                label = "Category",
-                                value = categoryStat ?: "Release",
+                                label = fourthLabel,
+                                value = fourthValue,
                                 valueColor = scheme.tertiary,
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        val engagementParts = buildList {
-                            detail.views?.takeIf { it > 0 }?.let { add("%,d views".format(it)) }
-                            detail.seedbonusGifted?.takeIf { it > 0 }?.let { add("%,d SB gifted".format(it)) }
-                            detail.thanksCount?.takeIf { it > 0 }?.let { add("%,d thanks".format(it)) }
-                        }
-                        if (engagementParts.isNotEmpty()) {
-                            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.28f))
-                            Text(
-                                text = engagementParts.joinToString("  ·  "),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = MonoFontFamily,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+
+                        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.25f))
 
                         detail.uploader?.let { uploader ->
-                            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.35f))
-                            Row(
+                            val line = buildAnnotatedString {
+                                withStyle(SpanStyle(color = scheme.onSurfaceVariant)) {
+                                    append("Uploaded by ")
+                                }
+                                withStyle(SpanStyle(color = scheme.onSurface, fontWeight = FontWeight.Bold)) {
+                                    append(uploader.name)
+                                }
+                                if (uploader.rank.isNotBlank()) {
+                                    withStyle(SpanStyle(color = scheme.onSurfaceVariant)) {
+                                        append(" · ${uploader.rank}")
+                                    }
+                                }
+                                if (uploader.reputation.isNotBlank()) {
+                                    withStyle(SpanStyle(color = scheme.onSurfaceVariant)) {
+                                        append(" · Rep ${uploader.reputation}")
+                                    }
+                                }
+                            }
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .then(
                                         if (uploader.userId.isNotBlank() && !uploader.anonymous) {
                                             Modifier.clickable {
@@ -513,116 +549,119 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                         } else Modifier,
                                     )
                                     .padding(vertical = 2.dp),
+                            )
+                        }
+
+                        // Large Rounded-Pill Split Download Button (exact match to preview screenshot)
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                ExpressiveAvatar(
-                                    label = uploader.name,
-                                    size = 36.dp,
-                                    shape = OrganicShape.SCALLOP,
-                                    containerColor = scheme.primaryContainer,
+                                Surface(
+                                    shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 4.dp, bottomEnd = 4.dp),
+                                    color = scheme.primaryContainer,
                                     contentColor = scheme.onPrimaryContainer,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Uploaded by ${uploader.name}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (uploader.userId.isNotBlank() && !uploader.anonymous) {
-                                            scheme.primary
-                                        } else scheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val meta = listOfNotNull(
-                                        uploader.rank.takeIf { it.isNotBlank() },
-                                        uploader.reputation.takeIf { it.isNotBlank() }?.let { "Rep $it" },
-                                    )
-                                    if (meta.isNotEmpty()) {
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(50.dp)
+                                        .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 4.dp, bottomEnd = 4.dp))
+                                        .clickable(enabled = !state.busy) {
+                                            view.confirmHaptic()
+                                            vm.download(detail.downloadId, detail.title)
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (downloading) {
+                                            ExpressiveLoader(size = 18.dp, color = scheme.onPrimaryContainer, contained = false)
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Download,
+                                                contentDescription = null,
+                                                tint = scheme.onPrimaryContainer,
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
                                         Text(
-                                            text = meta.joinToString(" · "),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = scheme.onSurfaceVariant,
+                                            text = if (downloading) "Working…" else "Download .torrent",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = scheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 28.dp, bottomEnd = 28.dp),
+                                    color = scheme.primaryContainer,
+                                    contentColor = scheme.onPrimaryContainer,
+                                    modifier = Modifier
+                                        .size(width = 52.dp, height = 50.dp)
+                                        .clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 28.dp, bottomEnd = 28.dp))
+                                        .clickable {
+                                            view.tickHaptic()
+                                            dlMenuOpen = true
+                                        },
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.KeyboardArrowDown,
+                                            contentDescription = "More download options",
+                                            tint = scheme.onPrimaryContainer,
+                                            modifier = Modifier.size(22.dp),
                                         )
                                     }
                                 }
                             }
-                            if (uploader.badges.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    uploader.badges.forEach { badge ->
-                                        Badge(badge, scheme.secondaryContainer)
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Button(
-                                onClick = {
-                                    view.confirmHaptic()
-                                    vm.download(detail.downloadId, detail.title)
-                                },
-                                enabled = !state.busy,
-                                shape = TbdPillShape,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            DropdownMenu(
+                                expanded = dlMenuOpen,
+                                onDismissRequest = { dlMenuOpen = false },
                             ) {
-                                if (downloading) {
-                                    ExpressiveLoader(size = 16.dp, color = LocalContentColor.current, contained = false)
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Download,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = if (downloading) "Working…" else "Download .torrent",
-                                    fontWeight = FontWeight.Bold,
+                                DropdownMenuItem(
+                                    text = { Text("Download .torrent") },
+                                    leadingIcon = { Icon(Icons.Outlined.Download, null) },
+                                    onClick = {
+                                        dlMenuOpen = false
+                                        view.confirmHaptic()
+                                        vm.download(detail.downloadId, detail.title)
+                                    },
                                 )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(scheme.surfaceContainerHigh)
-                                    .clickable {
+                                DropdownMenuItem(
+                                    text = { Text("Copy release title") },
+                                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+                                    onClick = {
+                                        dlMenuOpen = false
                                         view.tickHaptic()
                                         clipboard.setText(AnnotatedString(detail.title))
                                     },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.ContentCopy,
-                                    contentDescription = "Copy release title",
-                                    tint = scheme.onSurface,
-                                    modifier = Modifier.size(18.dp),
                                 )
-                            }
-                        }
-                        if (detail.trailerUrl.isNotBlank()) {
-                            OutlinedButton(
-                                onClick = {
-                                    view.tickHaptic()
-                                    runCatching { uri.openUri(detail.trailerUrl) }
-                                },
-                                shape = TbdPillShape,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                if (detail.trailerUrl.isNotBlank()) {
+                                    DropdownMenuItem(
+                                        text = { Text("Play trailer") },
+                                        leadingIcon = { Icon(Icons.Outlined.PlayArrow, null) },
+                                        onClick = {
+                                            dlMenuOpen = false
+                                            view.tickHaptic()
+                                            runCatching { uri.openUri(detail.trailerUrl) }
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Open on site") },
+                                    leadingIcon = { Icon(Icons.Outlined.OpenInNew, null) },
+                                    onClick = {
+                                        dlMenuOpen = false
+                                        view.tickHaptic()
+                                        runCatching { uri.openUri(Tbd.torrentDetailUrl(detail.id)) }
+                                    },
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                Text("Play trailer", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -955,7 +994,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
         item(key = "comments-header") {
             Column(
                 modifier = Modifier.fillMaxWidth().staggeredAppear(nextSlot()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -965,21 +1004,16 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                     Text(
                         text = "Comments" + (state.commentsTotal?.let { " ($it)" }
                             ?: state.comments.takeIf { it.isNotEmpty() }?.let { " (${it.size})" }
-                            ?: ""),
+                            ?: " (0)"),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = scheme.onSurface,
                     )
-                    TextButton(onClick = {
-                        runCatching { uri.openUri(Tbd.commentsUrl(detail.id, 1)) }
-                    }) { Text("Open in browser") }
                 }
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = scheme.surfaceContainerLowest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(24.dp)),
+                    shape = RoundedCornerShape(26.dp),
+                    color = scheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Box(Modifier.padding(16.dp)) {
                         TorrentCommentComposer(detail.id, state, vm)
@@ -1007,7 +1041,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
             }
         }
 
-        // 10. Rounded-[22dp] Tonal Comment Cards (matches TorrentDetailModal.tsx:397-415)
+        // 10. Rounded-[22dp] Tonal Comment Cards (matches preview screenshot)
         itemsIndexed(
             state.comments.take(visibleComments),
             key = { index, comment -> "comment-$index-${comment.id}-${comment.author}" },
@@ -1018,22 +1052,39 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                 modifier = Modifier.fillMaxWidth().staggeredAppear(nextSlot()),
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ExpressiveAvatar(
-                            label = comment.author,
-                            imageUrl = comment.avatarUrl,
-                            size = 34.dp,
-                            shape = OrganicShape.SQUIRCLE,
-                            containerColor = scheme.primaryContainer,
-                            contentColor = scheme.onPrimaryContainer,
-                        )
-                        Column(
+                        val headerLine = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    color = if (comment.userId.isNotBlank()) scheme.onSurface else scheme.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            ) {
+                                append(comment.author)
+                            }
+                            if (comment.rank.isNotBlank()) {
+                                withStyle(SpanStyle(color = scheme.onSurfaceVariant)) {
+                                    append(" · ${comment.rank}")
+                                }
+                            }
+                            if (comment.time.isNotBlank()) {
+                                withStyle(SpanStyle(color = scheme.onSurfaceVariant)) {
+                                    append(" · ${comment.time}")
+                                }
+                            }
+                        }
+                        Text(
+                            text = headerLine,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f)
                                 .then(
@@ -1044,34 +1095,14 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                         }
                                     } else Modifier,
                                 ),
-                        ) {
-                            Text(
-                                text = comment.author,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (comment.userId.isNotBlank()) scheme.primary else scheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val meta = listOfNotNull(
-                                comment.rank.takeIf { it.isNotBlank() },
-                                comment.time.takeIf { it.isNotBlank() },
-                            )
-                            if (meta.isNotEmpty()) {
-                                Text(
-                                    text = meta.joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        )
                     }
                     if (comment.body.isNotBlank()) {
                         Text(
                             text = comment.body,
                             style = MaterialTheme.typography.bodyMedium,
-                            lineHeight = 21.sp,
-                            color = scheme.onSurface,
+                            lineHeight = 22.sp,
+                            color = scheme.onSurface.copy(alpha = 0.92f),
                         )
                     }
                 }
@@ -1134,7 +1165,10 @@ private fun DetailStatCell(
     modifier: Modifier = Modifier,
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
@@ -1142,7 +1176,7 @@ private fun DetailStatCell(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge,
             fontFamily = MonoFontFamily,
             fontWeight = FontWeight.Bold,
             color = valueColor,

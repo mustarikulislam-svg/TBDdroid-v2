@@ -32,6 +32,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -39,6 +40,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -62,6 +64,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.offset
@@ -113,6 +116,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -171,7 +175,7 @@ import com.torrentbd.app.ui.TbdPillShape
 import com.torrentbd.app.ui.TbdTheme
 import com.torrentbd.app.ui.TeamsScreen
 import com.torrentbd.app.ui.TorrentDetailScreen
-import com.torrentbd.app.ui.FullScreenUpdateInstaller
+import com.torrentbd.app.ui.InlineUpdateProgressCard
 import com.torrentbd.app.ui.TbdFlowMark
 import com.torrentbd.app.ui.CommunityScreen
 import com.torrentbd.app.ui.DiscoverScreen
@@ -508,16 +512,6 @@ private fun AppRoot(vm: MainViewModel, incomingIntent: Intent?) {
             onDismiss = vm::dismissUpdate,
         )
     }
-
-    if (state.updateInstall.active) {
-        FullScreenUpdateInstaller(
-            state = state.updateInstall,
-            onRetry = vm::retryUpdateInstall,
-            onGrantPermission = vm::openInstallPermissionSettings,
-            onInstallApk = vm::installDownloadedApk,
-            onClose = vm::dismissUpdateInstaller,
-        )
-    }
 }
 
 /** Gates the signed-in UI only; the login WebView is never covered by this screen. */
@@ -760,6 +754,12 @@ private fun SignedInApp(
         }
 
         Box(Modifier.fillMaxSize()) {
+            val hasTorrentSheet = !widePane && route is Route.Torrent
+            val backdropBlurMod = if (hasTorrentSheet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Modifier.blur(18.dp)
+            } else {
+                Modifier
+            }
             Row(Modifier.fillMaxSize()) {
                 // The tab layer is always composed, so returning from a detail page reveals
                 // the list at its stored position instead of a fresh copy at the top. On a
@@ -767,7 +767,8 @@ private fun SignedInApp(
                 Box(
                     modifier = Modifier
                         .weight(if (widePane) 0.42f else 1f)
-                        .fillMaxSize(),
+                        .fillMaxSize()
+                        .then(backdropBlurMod),
                 ) {
                     TabLayer(
                         state = state,
@@ -799,6 +800,7 @@ private fun SignedInApp(
                                         reduced = reduced,
                                         saveableStates = saveableStates,
                                         paneMode = true,
+                                        blurredBehind = false,
                                         cardProgress = { 0f },
                                     )
                                 }
@@ -822,6 +824,7 @@ private fun SignedInApp(
                             reduced = reduced,
                             saveableStates = saveableStates,
                             paneMode = false,
+                            blurredBehind = !isTop && hasTorrentSheet,
                             // Read the progress in the draw layer so a back gesture never
                             // recomposes the screens on every frame.
                             cardProgress = {
@@ -834,6 +837,26 @@ private fun SignedInApp(
                         )
                     }
                 }
+            }
+
+            // Compact inline M3 Expressive update banner when downloading outside Settings.
+            val onSettingsTab = route is Route.Tab && route.index == 4
+            if (state.updateInstall.active && !onSettingsTab) {
+                InlineUpdateProgressCard(
+                    state = state.updateInstall,
+                    onRetry = vm::retryUpdateInstall,
+                    onGrantPermission = vm::openInstallPermissionSettings,
+                    onInstallApk = vm::installDownloadedApk,
+                    onClose = vm::dismissUpdateInstaller,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = if (route is Route.Tab && !state.hideBottomBar) 80.dp else 16.dp,
+                        ),
+                )
             }
 
             // Floating over the layer body instead of taking layout space, so showing or
@@ -959,15 +982,24 @@ private fun DetailLayer(
     reduced: Boolean,
     saveableStates: SaveableStateHolder,
     paneMode: Boolean,
+    blurredBehind: Boolean = false,
     cardProgress: () -> Float,
 ) {
+    val isTorrentSheet = route is Route.Torrent && !paneMode
+    val layerBlurMod = if (blurredBehind && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier.blur(18.dp)
+    } else {
+        Modifier
+    }
+
     // One entrance per layer: only a page that was just pushed plays the Expressive
     // slide-in. A page that was already on the stack (now underneath) never replays it.
-    // In the tablet two-pane layout the detail fades in instead of sliding over the list.
+    // Torrent detail slides up as a modal bottom sheet over the blurred previous screen.
     val visible = remember { MutableTransitionState(false) }
     visible.targetState = true
     val enter = when {
         reduced -> EnterTransition.None
+        isTorrentSheet -> fadeIn(tween(200))
         paneMode -> fadeIn(tween(TbdMotion.DEFAULT_MS)) + scaleIn(
             animationSpec = TbdMotion.expressiveSpatial(),
             initialScale = 0.98f,
@@ -987,42 +1019,101 @@ private fun DetailLayer(
         visibleState = visible,
         enter = enter,
         exit = ExitTransition.None,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(layerBlurMod),
     ) {
         saveableStates.SaveableStateProvider(routeKey(route)) {
-            Scaffold(
-                containerColor = if (paneMode) {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                } else {
-                    MaterialTheme.colorScheme.background
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val progress = cardProgress().coerceIn(0f, 1f)
-                        val scale = 1f - progress * 0.08f
-                        scaleX = scale
-                        scaleY = scale
-                        // Slide the whole card clear to the right as the finger moves, so
-                        // the live previous page underneath is genuinely revealed.
-                        translationX = progress * size.width
-                        shape = RoundedCornerShape((progress * 32f).dp)
-                        clip = true
-                        shadowElevation = progress * 18.dp.toPx()
-                    },
-                topBar = {
-                    TbdTopBar(
-                        showBack = true,
-                        reduced = reduced,
-                        onBack = { goBackFor(route, vm)?.invoke() },
-                        state = state,
-                        vm = vm,
+            if (isTorrentSheet) {
+                val visibilityScope = this@AnimatedVisibility
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Dimmed clickable scrim letting the blurred previous page peek at top
+                    val scrimInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.54f))
+                            .clickable(
+                                interactionSource = scrimInteraction,
+                                indication = null,
+                                onClick = { goBackFor(route, vm)?.invoke() },
+                            ),
                     )
-                },
-            ) { padding ->
-                Box(Modifier.padding(padding).fillMaxSize().imePadding()) {
-                    ScrollToTopHost(modifier = Modifier.fillMaxSize(), bottomOffset = 24.dp) {
-                        RouteBody(route = route, state = state, vm = vm)
+                    // Floating rounded-top modal sheet card
+                    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                    val sheetSlideMod = with(visibilityScope) {
+                        Modifier.animateEnterExit(
+                            enter = if (reduced) EnterTransition.None
+                            else slideInVertically(
+                                animationSpec = TbdMotion.expressiveSpatial(
+                                    dampingRatio = 0.80f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                initialOffsetY = { it / 2 },
+                            ),
+                            exit = ExitTransition.None,
+                        )
+                    }
+                    Surface(
+                        shape = sheetShape,
+                        color = MaterialTheme.colorScheme.background,
+                        tonalElevation = 2.dp,
+                        shadowElevation = 16.dp,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(top = 36.dp)
+                            .graphicsLayer {
+                                val progress = cardProgress().coerceIn(0f, 1f)
+                                translationY = progress * size.height * 0.45f
+                                val scale = 1f - progress * 0.04f
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = 1f - progress * 0.35f
+                                shape = sheetShape
+                                clip = true
+                            }
+                            .then(sheetSlideMod)
+                            .imePadding(),
+                    ) {
+                        Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                            RouteBody(route = route, state = state, vm = vm)
+                        }
+                    }
+                }
+            } else {
+                Scaffold(
+                    containerColor = if (paneMode) {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    } else {
+                        MaterialTheme.colorScheme.background
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val progress = cardProgress().coerceIn(0f, 1f)
+                            val scale = 1f - progress * 0.08f
+                            scaleX = scale
+                            scaleY = scale
+                            // Slide the whole card clear to the right as the finger moves, so
+                            // the live previous page underneath is genuinely revealed.
+                            translationX = progress * size.width
+                            shape = RoundedCornerShape((progress * 32f).dp)
+                            clip = true
+                            shadowElevation = progress * 18.dp.toPx()
+                        },
+                    topBar = {
+                        TbdTopBar(
+                            showBack = true,
+                            reduced = reduced,
+                            onBack = { goBackFor(route, vm)?.invoke() },
+                            state = state,
+                            vm = vm,
+                        )
+                    },
+                ) { padding ->
+                    Box(Modifier.padding(padding).fillMaxSize().imePadding()) {
+                        ScrollToTopHost(modifier = Modifier.fillMaxSize(), bottomOffset = 24.dp) {
+                            RouteBody(route = route, state = state, vm = vm)
+                        }
                     }
                 }
             }

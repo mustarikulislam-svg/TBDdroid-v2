@@ -350,7 +350,16 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
                     Text(if (state.updateChecking) "Checking…" else "Check")
                 }
             }
-            if (state.updateInfo != null) {
+            if (state.updateInstall.active) {
+                Spacer(Modifier.height(12.dp))
+                InlineUpdateProgressCard(
+                    state = state.updateInstall,
+                    onRetry = vm::retryUpdateInstall,
+                    onGrantPermission = vm::openInstallPermissionSettings,
+                    onInstallApk = vm::installDownloadedApk,
+                    onClose = vm::dismissUpdateInstaller,
+                )
+            } else if (state.updateInfo != null) {
                 Spacer(Modifier.height(12.dp))
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -370,7 +379,7 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "Tap to launch full-screen installer",
+                                text = "Tap to download & install inline",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -387,7 +396,7 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
                         ) {
                             Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Install")
+                            Text("Update")
                         }
                     }
                 }

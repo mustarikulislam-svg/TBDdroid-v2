@@ -3,6 +3,7 @@ package com.torrentbd.app.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -10,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -173,8 +177,8 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
         listOf(
             Tbd.HomeFilter.ALL to "All",
             Tbd.HomeFilter.STAFF_PICKS to "Staff Picks",
-            Tbd.HomeFilter.TRENDING_WEEKLY to "Weekly",
-            Tbd.HomeFilter.TRENDING_MONTHLY to "Monthly",
+            Tbd.HomeFilter.TRENDING_WEEKLY to "Trending Weekly",
+            Tbd.HomeFilter.TRENDING_MONTHLY to "Trending Monthly",
         )
     }
 
@@ -437,7 +441,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     PulseStatCard(
-                        label = "Swarm",
+                        label = "Active Swarm",
                         value = "$seeding / $leeching",
                         meta = "Seeding / Leeching",
                         shape = OrganicShape.CLOVER,
@@ -891,7 +895,7 @@ private fun PulseStatCard(
 ) {
     Box(
         modifier = modifier
-            .height(138.dp)
+            .height(184.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(containerColor)
             .clickable(onClick = onClick)
@@ -901,19 +905,21 @@ private fun PulseStatCard(
             shape = shape,
             color = watermarkColor,
             modifier = Modifier
-                .size(110.dp)
-                .align(Alignment.BottomEnd)
-                .offset(x = 22.dp, y = 22.dp),
+                .size(136.dp)
+                .align(Alignment.TopCenter)
+                .offset(y = 8.dp),
         )
         Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = contentColor.copy(alpha = 0.80f),
+                color = contentColor.copy(alpha = 0.82f),
                 maxLines = 1,
             )
             Text(
@@ -991,72 +997,71 @@ fun DiscoverTorrentCard(
     val scheme = MaterialTheme.colorScheme
     val sem = LocalSemanticColors.current
     val view = LocalView.current
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = scheme.surfaceContainerLowest,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(28.dp))
+            .clickable {
+                view.tickHaptic()
+                onOpen()
+            },
     ) {
-        if (torrent.freeleech) {
-            Surface(
-                shape = TbdPillShape,
-                color = scheme.tertiaryContainer,
-                contentColor = scheme.onTertiaryContainer,
-                modifier = Modifier.padding(start = 4.dp),
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 20.dp, bottomEnd = 20.dp)),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = "Freeleech",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = scheme.surfaceContainerLowest,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(28.dp))
-                .clickable {
-                    view.tickHaptic()
-                    onOpen()
-                },
-        ) {
-            Column {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 20.dp, bottomEnd = 20.dp)),
-                ) {
-                    ExpressiveCategoryPoster(
-                        category = torrent.category,
-                        seedKey = torrent.id.ifBlank { torrent.title },
+                ExpressiveCategoryPoster(
+                    category = torrent.category,
+                    seedKey = torrent.id.ifBlank { torrent.title },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (posterUrl.isNotBlank() && !LocalDataSaver.current) {
+                    val context = LocalContext.current
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(posterUrl)
+                            .crossfade(true)
+                            .build(),
+                        imageLoader = TbdImages.loader(context),
+                        contentDescription = torrent.title,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    if (posterUrl.isNotBlank() && !LocalDataSaver.current) {
-                        val context = LocalContext.current
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(posterUrl)
-                                .crossfade(true)
-                                .build(),
-                            imageLoader = TbdImages.loader(context),
-                            contentDescription = torrent.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                }
+                if (torrent.freeleech) {
+                    Surface(
+                        shape = TbdPillShape,
+                        color = scheme.tertiaryContainer.copy(alpha = 0.94f),
+                        contentColor = scheme.onTertiaryContainer,
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = "Freeleech",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
+            }
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1144,33 +1149,15 @@ fun DiscoverTorrentCard(
                                 )
                             }
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(scheme.primary)
-                                .clickable(enabled = !downloading) {
-                                    view.confirmHaptic()
-                                    onDownload()
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (downloading) {
-                                ExpressiveLoader(size = 16.dp, color = scheme.onPrimary, contained = false)
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.Download,
-                                    contentDescription = "Download",
-                                    tint = scheme.onPrimary,
-                                    modifier = Modifier.size(17.dp),
-                                )
-                            }
-                        }
+                        ExpressiveDownloadButton(
+                            downloading = downloading,
+                            size = 40.dp,
+                            onClick = onDownload,
+                        )
                     }
                 }
             }
         }
-    }
     }
 }
 
@@ -1200,7 +1187,7 @@ fun DiscoverTorrentListRow(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 76.dp, height = 56.dp)
+                .size(width = 84.dp, height = 60.dp)
                 .clip(RoundedCornerShape(16.dp)),
         ) {
             ExpressiveCategoryPoster(
@@ -1222,36 +1209,30 @@ fun DiscoverTorrentListRow(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            if (torrent.freeleech) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                        .clip(TbdPillShape)
+                        .background(scheme.tertiaryContainer.copy(alpha = 0.94f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "FL",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = scheme.onTertiaryContainer,
+                    )
+                }
+            }
         }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            if (torrent.freeleech) {
-                Surface(
-                    shape = TbdPillShape,
-                    color = scheme.tertiaryContainer,
-                    contentColor = scheme.onTertiaryContainer,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(10.dp),
-                        )
-                        Text(
-                            text = "Freeleech",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
             Text(
                 text = buildString {
                     append(torrent.category.ifBlank { "Release" })
@@ -1310,28 +1291,65 @@ fun DiscoverTorrentListRow(
                     )
                 }
             }
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(scheme.primary)
-                    .clickable(enabled = !downloading) {
-                        view.confirmHaptic()
-                        onDownload()
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (downloading) {
-                    ExpressiveLoader(size = 15.dp, color = scheme.onPrimary, contained = false)
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.Download,
-                        contentDescription = "Download",
-                        tint = scheme.onPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+            ExpressiveDownloadButton(
+                downloading = downloading,
+                size = 38.dp,
+                onClick = onDownload,
+            )
+        }
+    }
+}
+
+/** M3 Expressive morphing pill-to-circle download icon button with spring press bounce. */
+@Composable
+private fun ExpressiveDownloadButton(
+    downloading: Boolean,
+    size: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMedium),
+        label = "dlScale",
+    )
+    val corner by animateDpAsState(
+        targetValue = if (pressed || downloading) size / 2f else 14.dp,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        label = "dlCorner",
+    )
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
+            .clip(shape)
+            .background(if (downloading) scheme.primaryContainer else scheme.primary)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = !downloading,
+            ) {
+                view.confirmHaptic()
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (downloading) {
+            ExpressiveLoader(size = size * 0.44f, color = scheme.onPrimaryContainer, contained = false)
+        } else {
+            Icon(
+                imageVector = Icons.Outlined.Download,
+                contentDescription = "Download",
+                tint = scheme.onPrimary,
+                modifier = Modifier.size(size * 0.46f),
+            )
         }
     }
 }

@@ -1,5 +1,8 @@
 package com.torrentbd.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,22 +12,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material.icons.outlined.VolunteerActivism
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,7 +46,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,15 +58,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.TorrentDetail
 import com.torrentbd.app.UiState
@@ -77,7 +84,7 @@ private val REPORT_REASONS = listOf(
 
 private val GIFT_AMOUNTS = listOf(50, 100, 200, 500, 1000)
 
-/** Bookmark, thanks, rep, gift, report, reseed and optional site rating for a torrent. */
+/** Bookmark, thanks, rep, gift, reseed, report pill chips + optional site rating slider. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel) {
@@ -89,203 +96,158 @@ fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel)
     var showReseed by remember(id) { mutableStateOf(false) }
     var rating by remember(id, action.icId) { mutableFloatStateOf(50f) }
 
+    val bookmarked = action.bookmarked || id in state.bookmarkedIds
     val thanked = !action.canThank || "thanks:$id" in state.actionDone
     val repped = !action.canRep || "rep:$id" in state.actionDone
     val reseedSent = !action.canReseed || "reseed:$id" in state.actionDone
 
     val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = scheme.surfaceContainerLowest,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(28.dp)),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "Participate",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = scheme.primary,
+            ExpressiveActionPill(
+                label = when {
+                    busy == "bookmark:$id" -> "Saving…"
+                    bookmarked -> "Bookmarked"
+                    else -> "Bookmark"
+                },
+                icon = if (bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
+                container = if (bookmarked) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                content = if (bookmarked) scheme.onPrimaryContainer else scheme.onSurface,
+                enabled = busy.isBlank(),
+                loading = busy == "bookmark:$id",
+                onClick = { vm.toggleTorrentBookmark(id, !bookmarked) },
             )
-            val tiles = buildList {
-                add(
-                    ActionTileSpec(
-                        label = when {
-                            busy == "bookmark:$id" -> "Saving…"
-                            action.bookmarked -> "Saved"
-                            else -> "Bookmark"
-                        },
-                        icon = if (action.bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
-                        container = if (action.bookmarked) scheme.primary else scheme.surfaceContainer,
-                        content = if (action.bookmarked) scheme.onPrimary else scheme.onSurface,
-                        enabled = busy.isBlank(),
-                        loading = busy == "bookmark:$id",
-                        onClick = { vm.toggleTorrentBookmark(id, !action.bookmarked) },
-                    ),
-                )
-                add(
-                    ActionTileSpec(
-                        label = when {
-                            busy == "thanks:$id" -> "Sending…"
-                            thanked -> "Thanked"
-                            else -> "Thank"
-                        },
-                        icon = Icons.Outlined.VolunteerActivism,
-                        container = if (thanked) scheme.primaryContainer else scheme.surfaceContainer,
-                        content = if (thanked) scheme.onPrimaryContainer else scheme.onSurface,
-                        enabled = busy.isBlank() && !thanked,
-                        loading = busy == "thanks:$id",
-                        onClick = { vm.thankTorrent(id) },
-                    ),
-                )
-                add(
-                    ActionTileSpec(
-                        label = when {
-                            busy == "rep:$id" -> "Sending…"
-                            repped -> "Repped"
-                            else -> "Rep +"
-                        },
-                        icon = Icons.Outlined.ThumbUp,
-                        container = if (repped) scheme.primaryContainer else scheme.surfaceContainer,
-                        content = if (repped) scheme.onPrimaryContainer else scheme.onSurface,
-                        enabled = busy.isBlank() && !repped,
-                        loading = busy == "rep:$id",
-                        onClick = { vm.repTorrent(id) },
-                    ),
-                )
-                if (action.canGift) {
-                    add(
-                        ActionTileSpec(
-                            label = "Gift SB",
-                            icon = Icons.Outlined.CardGiftcard,
-                            container = scheme.tertiaryContainer,
-                            content = scheme.onTertiaryContainer,
-                            enabled = busy.isBlank(),
-                            loading = busy == "gift:$id",
-                            onClick = { showGift = true },
-                        ),
-                    )
-                }
-                if (!reseedSent) {
-                    add(
-                        ActionTileSpec(
-                            label = "Reseed",
-                            icon = Icons.Outlined.Refresh,
-                            container = scheme.surfaceContainer,
-                            content = scheme.onSurface,
-                            enabled = busy.isBlank(),
-                            loading = busy == "reseed:$id",
-                            onClick = { showReseed = true },
-                        ),
-                    )
-                }
-                add(
-                    ActionTileSpec(
-                        label = "Report",
-                        icon = Icons.Outlined.Flag,
-                        container = scheme.errorContainer.copy(alpha = 0.45f),
-                        content = scheme.error,
-                        enabled = busy.isBlank(),
-                        loading = busy == "report:$id",
-                        onClick = { showReport = true },
-                    ),
+            ExpressiveActionPill(
+                label = when {
+                    busy == "thanks:$id" -> "Sending…"
+                    thanked -> "Thanked"
+                    else -> "Thank"
+                },
+                icon = Icons.Outlined.FavoriteBorder,
+                container = if (thanked) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                content = if (thanked) scheme.onPrimaryContainer else scheme.onSurface,
+                enabled = busy.isBlank() && !thanked,
+                loading = busy == "thanks:$id",
+                onClick = { vm.thankTorrent(id) },
+            )
+            ExpressiveActionPill(
+                label = when {
+                    busy == "rep:$id" -> "Sending…"
+                    repped -> "Repped"
+                    else -> "Add Rep"
+                },
+                icon = Icons.Outlined.WorkspacePremium,
+                container = if (repped) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                content = if (repped) scheme.onPrimaryContainer else scheme.onSurface,
+                enabled = busy.isBlank() && !repped,
+                loading = busy == "rep:$id",
+                onClick = { vm.repTorrent(id) },
+            )
+            if (action.canGift) {
+                ExpressiveActionPill(
+                    label = "Gift SB",
+                    icon = Icons.Outlined.CardGiftcard,
+                    container = scheme.tertiaryContainer,
+                    content = scheme.onTertiaryContainer,
+                    enabled = busy.isBlank(),
+                    loading = busy == "gift:$id",
+                    onClick = { showGift = true },
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tiles.chunked(3).forEach { rowTiles ->
+            if (!reseedSent) {
+                ExpressiveActionPill(
+                    label = "Reseed",
+                    icon = Icons.Outlined.Refresh,
+                    container = Color.Transparent,
+                    content = scheme.onSurface,
+                    borderColor = scheme.outlineVariant.copy(alpha = 0.7f),
+                    enabled = busy.isBlank(),
+                    loading = busy == "reseed:$id",
+                    onClick = { showReseed = true },
+                )
+            }
+            ExpressiveActionPill(
+                label = "Report",
+                icon = Icons.Outlined.Flag,
+                container = Color.Transparent,
+                content = scheme.onSurfaceVariant,
+                enabled = busy.isBlank(),
+                loading = busy == "report:$id",
+                onClick = { showReport = true },
+            )
+        }
+
+        if (action.icId.isNotBlank()) {
+            val shown = (rating / 10f).roundToInt().coerceIn(1, 10) * 10
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = scheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        rowTiles.forEach { spec ->
-                            ExpressiveActionTile(
-                                spec = spec,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        repeat(3 - rowTiles.size) {
-                            Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-            if (thanked && repped) {
-                Text(
-                    text = "Thanks and rep are one-time actions per torrent and are now saved.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-
-            if (action.icId.isNotBlank()) {
-                val shown = (rating / 10f).roundToInt().coerceIn(1, 10) * 10
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = scheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.StarOutline,
-                                contentDescription = null,
-                                tint = scheme.tertiary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "TBD Score",
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = scheme.onSurface,
-                            )
-                            Text(
-                                text = "$shown / 100",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontFamily = MonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = scheme.primary,
-                            )
-                        }
-                        Slider(
-                            value = rating,
-                            onValueChange = { rating = it },
-                            valueRange = 10f..100f,
-                            steps = 8,
-                            enabled = busy.isBlank(),
+                        Icon(
+                            imageVector = Icons.Outlined.StarOutline,
+                            contentDescription = null,
+                            tint = scheme.tertiary,
+                            modifier = Modifier.size(16.dp),
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "TBD Score",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = "$shown / 100",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.primary,
+                        )
+                    }
+                    Slider(
+                        value = rating,
+                        onValueChange = { rating = it },
+                        valueRange = 10f..100f,
+                        steps = 8,
+                        enabled = busy.isBlank(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "10 = worst · 100 = best",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        FilledTonalButton(
+                            onClick = { vm.rateTorrentTitle(action.icId, shown) },
+                            enabled = busy.isBlank(),
+                            shape = TbdPillShape,
                         ) {
-                            Text(
-                                text = "10 = worst · 100 = best",
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant,
-                            )
-                            FilledTonalButton(
-                                onClick = { vm.rateTorrentTitle(action.icId, shown) },
-                                enabled = busy.isBlank(),
-                                shape = TbdPillShape,
-                            ) {
-                                if (busy == "rate:$id") {
-                                    ExpressiveLoader(size = 14.dp, contained = false)
-                                    Spacer(Modifier.width(6.dp))
-                                }
-                                Text(if (busy == "rate:$id") "Saving…" else "Save")
+                            if (busy == "rate:$id") {
+                                ExpressiveLoader(size = 14.dp, contained = false)
+                                Spacer(Modifier.width(6.dp))
                             }
+                            Text(if (busy == "rate:$id") "Saving…" else "Save")
                         }
                     }
                 }
@@ -502,200 +464,257 @@ private fun ReseedDialog(
 }
 
 /**
- * Comment composer for the torrent page: BBCode toolbar, optional tagging of quoted users,
- * a server-side preview (ajgetpreview.php) and a 60 second client-side posting throttle.
+ * Rounded-[26dp] comment composer matching the preview:
+ * icon-only BBCode toolbar, dark Preview pill, recessed text box, char count + Post comment pill.
  */
 @Composable
 fun TorrentCommentComposer(detailId: String, state: UiState, vm: MainViewModel) {
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
     var draft by remember(detailId) { mutableStateOf(TextFieldValue("")) }
     var tagQuoted by remember(detailId) { mutableStateOf(false) }
     var taggedUsers by remember(detailId) { mutableStateOf("") }
+    var showPreview by remember(detailId) { mutableStateOf(false) }
     val cooldown = rememberCooldownSeconds(state.commentPostedAt)
     val posting = state.commentPosting
     val canPost = !posting && cooldown <= 0 && draft.text.isNotBlank()
 
-    // Clear the draft after a successful post so the refreshed list is what the user sees.
     LaunchedEffect(state.commentVersion) {
         if (state.commentVersion > 0) {
             draft = TextFieldValue("")
             tagQuoted = false
             taggedUsers = ""
+            showPreview = false
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BbCodeToolbar(
             onWrap = { open, close, hint ->
                 draft = applyBbCode(draft, open, close, hint)
             },
             enabled = !posting,
         )
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Write a comment (BBCode supported)") },
-            minLines = 3,
-            maxLines = 8,
-            enabled = !posting,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+
+        // Dark Preview pill directly below BBCode toolbar (exact match to preview screenshot)
+        Surface(
+            shape = TbdPillShape,
+            color = scheme.background,
+            contentColor = scheme.onBackground,
+            modifier = Modifier
+                .clip(TbdPillShape)
+                .clickable(enabled = !posting) {
+                    view.tickHaptic()
+                    if (showPreview) {
+                        showPreview = false
+                        vm.dismissBbPreview()
+                    } else if (draft.text.isNotBlank()) {
+                        showPreview = true
+                        vm.previewBbcode(draft.text)
+                    }
+                },
         ) {
-            Checkbox(
-                checked = tagQuoted,
-                onCheckedChange = { tagQuoted = it },
-                enabled = !posting,
-            )
-            Text(
-                text = "Tag quoted users",
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (tagQuoted) {
-            OutlinedTextField(
-                value = taggedUsers,
-                onValueChange = { taggedUsers = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Usernames to tag (comma separated)") },
-                singleLine = true,
-                enabled = !posting,
-            )
-        }
-        if (state.bbPreviewLoading) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ExpressiveLoader(size = 16.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("Building preview…", style = MaterialTheme.typography.labelSmall)
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Visibility,
+                    contentDescription = null,
+                    tint = scheme.onBackground.copy(alpha = if (draft.text.isNotBlank()) 0.92f else 0.55f),
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (showPreview) "Hide preview" else "Preview",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onBackground.copy(alpha = if (draft.text.isNotBlank()) 0.92f else 0.65f),
+                )
             }
-        } else {
-            state.bbPreview?.let { preview ->
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Preview",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = vm::dismissBbPreview) { Text("Close") }
+        }
+
+        if (showPreview) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = scheme.background,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(modifier = Modifier.padding(14.dp)) {
+                    when {
+                        state.bbPreviewLoading -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ExpressiveLoader(size = 15.dp, contained = false)
+                            Text("Building preview…", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                         }
-                        Text(
-                            text = preview.ifBlank { "(empty preview)" },
+                        else -> Text(
+                            text = state.bbPreview?.ifBlank { "(empty preview)" } ?: draft.text,
                             style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurface,
                         )
                     }
                 }
             }
+        } else {
+            // Recessed rounded-[18dp] dark text area
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 96.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(scheme.background)
+                    .padding(14.dp),
+            ) {
+                if (draft.text.isEmpty()) {
+                    Text(
+                        text = "Share feedback on quality, sync, or seeding…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    )
+                }
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    enabled = !posting,
+                    textStyle = TextStyle(
+                        color = scheme.onSurface,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    ),
+                    cursorBrush = SolidColor(scheme.primary),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
+
+        if (draft.text.contains("[quote", ignoreCase = true) || tagQuoted) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = tagQuoted,
+                    onCheckedChange = { tagQuoted = it },
+                    enabled = !posting,
+                )
+                Text(
+                    text = "Tag quoted users",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (tagQuoted) {
+                OutlinedTextField(
+                    value = taggedUsers,
+                    onValueChange = { taggedUsers = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Usernames to tag (comma separated)") },
+                    singleLine = true,
+                    enabled = !posting,
+                )
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            OutlinedButton(
-                onClick = { vm.previewBbcode(draft.text) },
-                enabled = !state.bbPreviewLoading && draft.text.isNotBlank() && !posting,
-                shape = TbdPillShape,
-            ) { Text("Preview") }
-            Spacer(Modifier.weight(1f))
+            Text(
+                text = when {
+                    posting -> "Posting your comment…"
+                    cooldown > 0 -> "Wait ${cooldown}s before posting again"
+                    else -> "${draft.text.length} chars · BBCode supported"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
             Button(
-                onClick = { vm.postTorrentComment(draft.text, tagQuoted, taggedUsers.trim()) },
+                onClick = {
+                    view.confirmHaptic()
+                    vm.postTorrentComment(draft.text, tagQuoted, taggedUsers.trim())
+                },
                 enabled = canPost,
                 shape = TbdPillShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = scheme.primaryContainer,
+                    contentColor = scheme.onPrimaryContainer,
+                    disabledContainerColor = scheme.primaryContainer.copy(alpha = 0.48f),
+                    disabledContentColor = scheme.onPrimaryContainer.copy(alpha = 0.55f),
+                ),
             ) {
                 if (posting) {
                     ExpressiveLoader(size = 14.dp, contained = false)
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(if (posting) "Posting…" else "Post comment")
+                Text(
+                    text = if (posting) "Posting…" else "Post comment",
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
-        }
-        if (posting) {
-            Text(
-                text = "Posting your comment…",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else if (cooldown > 0) {
-            Text(
-                text = "Posted. You can post another comment in ${cooldown}s.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Text(
-                text = "Comments are public. One comment per 60 seconds.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
 
-private data class ActionTileSpec(
-    val label: String,
-    val icon: ImageVector,
-    val container: Color,
-    val content: Color,
-    val enabled: Boolean,
-    val loading: Boolean,
-    val onClick: () -> Unit,
-)
-
 @Composable
-private fun ExpressiveActionTile(
-    spec: ActionTileSpec,
-    modifier: Modifier = Modifier,
+private fun ExpressiveActionPill(
+    label: String,
+    icon: ImageVector,
+    container: Color,
+    content: Color,
+    enabled: Boolean,
+    loading: Boolean,
+    onClick: () -> Unit,
+    borderColor: Color? = null,
 ) {
     val view = LocalView.current
-    val shape = RoundedCornerShape(18.dp)
     Surface(
-        shape = shape,
-        color = spec.container,
-        contentColor = spec.content,
-        modifier = modifier
-            .height(64.dp)
-            .clip(shape)
-            .alpha(if (spec.enabled || spec.loading) 1f else 0.72f)
-            .clickable(enabled = spec.enabled) {
+        shape = TbdPillShape,
+        color = container,
+        contentColor = content,
+        modifier = Modifier
+            .height(38.dp)
+            .clip(TbdPillShape)
+            .then(
+                if (borderColor != null) Modifier.border(1.dp, borderColor, TbdPillShape)
+                else Modifier,
+            )
+            .alpha(if (enabled || loading) 1f else 0.72f)
+            .clickable(enabled = enabled) {
                 view.tickHaptic()
-                spec.onClick()
+                onClick()
             },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (spec.loading) {
-                ExpressiveLoader(size = 18.dp, color = spec.content, contained = false)
+            if (loading) {
+                ExpressiveLoader(size = 14.dp, color = content, contained = false)
             } else {
                 Icon(
-                    imageVector = spec.icon,
+                    imageVector = icon,
                     contentDescription = null,
-                    tint = spec.content,
-                    modifier = Modifier.size(19.dp),
+                    tint = content,
+                    modifier = Modifier.size(16.dp),
                 )
             }
-            Spacer(Modifier.height(4.dp))
             Text(
-                text = spec.label,
-                style = MaterialTheme.typography.labelSmall,
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = spec.content,
+                color = content,
                 maxLines = 1,
                 softWrap = false,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
