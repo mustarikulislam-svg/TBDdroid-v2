@@ -95,7 +95,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
     val sem = LocalSemanticColors.current
     val view = LocalView.current
     val reduced = rememberReducedMotion()
-    var activeTab by remember { mutableStateOf(VaultTab.OVERVIEW) }
+    val activeTab = VaultTab.entries[state.vaultTab.coerceIn(0, VaultTab.entries.lastIndex)]
     var guideTab by remember { mutableStateOf(GuideTab.RULES) }
 
     LaunchedEffect(Unit) {
@@ -165,7 +165,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         // 1. Expressive Profile Hero Card (matches VaultView.tsx:91-125)
@@ -177,7 +177,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                     .background(scheme.primaryContainer)
                     .clickable {
                         view.tickHaptic()
-                        vm.openProfile()
+                        vm.loadProfile(force = true)
                     },
             ) {
                 OrganicShapeView(
@@ -289,7 +289,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
             ExpressiveConnectedGroup(
                 options = tabs,
                 selected = activeTab,
-                onSelect = { activeTab = it },
+                onSelect = { vm.setVaultTab(it.ordinal) },
                 scrollable = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -315,8 +315,8 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                         hnrCount = hnrCount,
                         bookmarkCount = bookmarkCount,
                         savedQueueCount = savedQueueCount,
-                        onOpenTab = { activeTab = it },
-                        onOpenProfile = { vm.openProfile() },
+                        onOpenTab = { vm.setVaultTab(it.ordinal) },
+                        onOpenProfile = { vm.loadProfile(force = true) },
                     )
 
                     VaultTab.SWARM -> VaultSwarmSection(state = state, vm = vm)

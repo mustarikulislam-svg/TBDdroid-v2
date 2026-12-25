@@ -912,7 +912,7 @@ private fun TabLayer(
                 label = "tabTransition",
             ) { tabIndex ->
                 saveableStates.SaveableStateProvider("tab:$tabIndex") {
-                    ScrollToTopHost(modifier = Modifier.fillMaxSize()) {
+                    ScrollToTopHost(modifier = Modifier.fillMaxSize(), bottomOffset = 104.dp) {
                         RouteBody(route = Route.Tab(tabIndex), state = state, vm = vm)
                     }
                 }
@@ -1002,7 +1002,7 @@ private fun DetailLayer(
                 },
             ) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize()) {
-                    ScrollToTopHost(modifier = Modifier.fillMaxSize()) {
+                    ScrollToTopHost(modifier = Modifier.fillMaxSize(), bottomOffset = 24.dp) {
                         RouteBody(route = route, state = state, vm = vm)
                     }
                 }
@@ -1032,7 +1032,8 @@ private fun RouteBody(route: Route, state: UiState, vm: MainViewModel) {
 @Composable
 private fun RouteContent(route: Route, state: UiState, vm: MainViewModel) {
     when (route) {
-        Route.Profile, is Route.Member -> ProfileScreen(state, vm)
+        Route.Profile -> VaultScreen(state, vm)
+        is Route.Member -> ProfileScreen(state, vm)
         is Route.Torrent -> TorrentDetailScreen(route.detail, state, vm)
         is Route.Topic -> ForumTopicScreen(state, vm, route.topic)
         is Route.Board -> ForumBoardScreen(state, vm, route.board)
@@ -1057,15 +1058,15 @@ private fun OverlayContent(overlay: Overlay, state: UiState, vm: MainViewModel) 
     when (overlay) {
         Overlay.Bookmarks -> BookmarksScreen(state, vm)
         Overlay.DownloadHistory -> DownloadHistoryScreen(state, vm)
-        Overlay.Activity -> ActivityOverviewScreen(state, vm)
+        Overlay.Activity -> VaultScreen(state, vm)
         Overlay.Notifications -> NotificationsScreen(state, vm)
         Overlay.Requests -> RequestsScreen(state, vm)
         is Overlay.RequestDetail -> RequestDetailScreen(state, vm)
         Overlay.Reseed -> ReseedScreen(state, vm)
-        Overlay.Seedbonus -> SeedbonusScreen(state, vm)
+        Overlay.Seedbonus -> VaultScreen(state, vm)
         Overlay.BonusHistory -> BonusHistoryScreen(state, vm)
         Overlay.BonusBreakdown -> BonusBreakdownScreen(state, vm)
-        Overlay.Hnr -> HnrScreen(state, vm)
+        Overlay.Hnr -> VaultScreen(state, vm)
         is Overlay.Reference -> ReferenceScreen(state, vm)
         is Overlay.ReferenceArticle -> ReferenceArticleScreen(state, vm)
         Overlay.UserClasses -> UserClassesScreen(state, vm)

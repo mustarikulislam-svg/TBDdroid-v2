@@ -105,8 +105,8 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background)
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
+            .verticalScroll(rememberScrollToTopScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         // Large display heading matching preview

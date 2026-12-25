@@ -262,6 +262,14 @@ class TbdSession(context: Context) {
         sortBy: String = "",
         order: String = "",
     ): SearchPage {
+        val isDefaultInitial = page == 1 &&
+            filter == Tbd.HomeFilter.ALL &&
+            categories.isEmpty() &&
+            query.isBlank() &&
+            !freeleech &&
+            !internalOnly &&
+            !activeOnly &&
+            sortBy.isBlank()
         val fields = mutableListOf(
             "page" to page.toString(),
             "origin" to "home",
@@ -273,7 +281,7 @@ class TbdSession(context: Context) {
             "active" to activeOnly.toString(),
             "spCat" to "",
             "sf" to filter.value,
-            "initialList" to if (page == 1) "1" else "0",
+            "initialList" to if (isDefaultInitial) "1" else "0",
             "uid" to "",
             "count" to "",
             "mto" to "false",

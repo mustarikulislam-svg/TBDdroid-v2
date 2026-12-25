@@ -1,8 +1,11 @@
 package com.torrentbd.app.ui
 
 import android.os.SystemClock
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -182,18 +187,41 @@ fun BbCodeToolbar(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BB_ACTIONS.forEach { action ->
-            OutlinedButton(
-                onClick = { onWrap(action.open, action.close, action.hint) },
-                enabled = enabled,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            Surface(
+                shape = TbdPillShape,
+                color = if (enabled) scheme.surfaceContainer else scheme.surfaceContainerLow,
+                contentColor = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.5f),
+                border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(TbdPillShape)
+                    .clickable(enabled = enabled) {
+                        view.tickHaptic()
+                        onWrap(action.open, action.close, action.hint)
+                    },
             ) {
-                Text(action.label, style = MaterialTheme.typography.labelMedium)
+                Box(
+                    modifier = Modifier.padding(horizontal = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = action.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }

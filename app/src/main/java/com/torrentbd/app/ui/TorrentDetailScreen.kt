@@ -139,7 +139,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
     val uri = LocalUriHandler.current
     val view = LocalView.current
     val downloading = state.busy && state.downloadingId == detail.downloadId
-    val sections: List<DetailSection> = detail.sections.ifEmpty {
+    val rawSections: List<DetailSection> = detail.sections.ifEmpty {
         if (detail.info.isEmpty()) emptyList()
         else listOf(DetailSection("Details", detail.info))
     }
@@ -157,7 +157,11 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
         }
     }
     val sizeStat = remember(detail, allMetaRows) {
-        detail.sizeText.ifBlank { findDetailRow(allMetaRows, "size").orEmpty() }.ifBlank { null }
+        detail.sizeText.ifBlank { findDetailRow(allMetaRows, "size").orEmpty() }
+            .substringBefore("·")
+            .substringBefore("•")
+            .trim()
+            .ifBlank { null }
     }
     val seedersStat = remember(detail, allMetaRows) {
         detail.seeders?.toString() ?: findDetailRow(allMetaRows, "seeder")
@@ -180,6 +184,25 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
         findDetailRow(allMetaRows, "added")
             ?: findDetailRow(allMetaRows, "uploaded")
     }
+    val validRatings = remember(detail.ratings) {
+        detail.ratings.filter { (_, value) -> isMeaningfulRating(value) }
+    }
+    val validFacts = remember(detail.facts) {
+        detail.facts
+            .filter { (_, value) -> isMeaningfulMeta(value) }
+            .map { (k, v) -> k to dedupeListValue(k, v) }
+    }
+    val sections = remember(rawSections) {
+        val dupKeys = setOf("size", "category", "type", "uploaded", "added", "stats", "swarm", "completed", "seeders", "leechers")
+        rawSections.mapNotNull { sec ->
+            val cleaned = sec.rows
+                .filter { (k, v) ->
+                    isMeaningfulMeta(v) && k.trim().lowercase() !in dupKeys
+                }
+                .map { (k, v) -> k to dedupeListValue(k, v) }
+            if (cleaned.isEmpty()) null else DetailSection(sec.title, cleaned)
+        }
+    }
     val resolvedPoster = detail.posterUrl.ifBlank { state.posterCache[detail.id].orEmpty() }
 
     var slot = 0
@@ -190,7 +213,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // 1. Hero Artwork Backdrop + Title Header
@@ -206,19 +229,20 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(28.dp))
-                        .background(scheme.surfaceContainer),
+                        .background(
+                            if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
+                                Color(0xFF10131C)
+                            } else {
+                                scheme.surfaceContainer
+                            },
+                        ),
                 ) {
-                    ExpressiveCategoryPoster(
-                        category = categoryStat.orEmpty(),
-                        seedKey = detail.id.ifBlank { detail.title },
-                        modifier = Modifier.fillMaxSize(),
-                    )
                     if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
                         val context = LocalContext.current
                         val bgModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            Modifier.fillMaxSize().blur(18.dp).alpha(0.75f)
+                            Modifier.fillMaxSize().blur(22.dp).alpha(0.92f)
                         } else {
-                            Modifier.fillMaxSize().alpha(0.50f)
+                            Modifier.fillMaxSize().alpha(0.68f)
                         }
                         AsyncImage(
                             model = ImageRequest.Builder(context)
@@ -235,9 +259,9 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        0f to Color.Black.copy(alpha = 0.16f),
-                                        0.6f to Color.Black.copy(alpha = 0.42f),
-                                        1f to Color.Black.copy(alpha = 0.80f),
+                                        0f to Color.Black.copy(alpha = 0.20f),
+                                        0.55f to Color.Black.copy(alpha = 0.50f),
+                                        1f to Color.Black.copy(alpha = 0.86f),
                                     ),
                                 ),
                         )
@@ -322,6 +346,11 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                             }
                         }
                     } else {
+                        ExpressiveCategoryPoster(
+                            category = categoryStat.orEmpty(),
+                            seedKey = detail.id.ifBlank { detail.title },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -452,34 +481,21 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        if (detail.views != null || (detail.seedbonusGifted ?: 0) > 0 || (detail.thanksCount ?: 0) > 0) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                detail.views?.let { v ->
-                                    DetailStatCell(
-                                        label = "Views",
-                                        value = v.toString(),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                if ((detail.seedbonusGifted ?: 0) > 0) {
-                                    DetailStatCell(
-                                        label = "SB Gifted",
-                                        value = detail.seedbonusGifted.toString(),
-                                        valueColor = scheme.primary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                if ((detail.thanksCount ?: 0) > 0) {
-                                    DetailStatCell(
-                                        label = "Thanks",
-                                        value = detail.thanksCount.toString(),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
+                        val engagementParts = buildList {
+                            detail.views?.takeIf { it > 0 }?.let { add("%,d views".format(it)) }
+                            detail.seedbonusGifted?.takeIf { it > 0 }?.let { add("%,d SB gifted".format(it)) }
+                            detail.thanksCount?.takeIf { it > 0 }?.let { add("%,d thanks".format(it)) }
+                        }
+                        if (engagementParts.isNotEmpty()) {
+                            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.28f))
+                            Text(
+                                text = engagementParts.joinToString("  ·  "),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontFamily = MonoFontFamily,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
 
                         detail.uploader?.let { uploader ->
@@ -619,8 +635,8 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
             TorrentActionsCard(detail, state, vm)
         }
 
-        // 4. Ratings 2-Column Tonal Tiles (matches TorrentDetailModal.tsx:248-259)
-        if (detail.ratings.isNotEmpty()) {
+        // 4. Ratings 2-Column Tonal Tiles (filtered to drop N/A values)
+        if (validRatings.isNotEmpty()) {
             item(key = "ratings") {
                 Column(
                     modifier = Modifier.fillMaxWidth().staggeredAppear(nextSlot()),
@@ -632,7 +648,7 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
                         fontWeight = FontWeight.Bold,
                         color = scheme.onSurface,
                     )
-                    detail.ratings.chunked(2).forEach { pair ->
+                    validRatings.chunked(2).forEach { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -703,10 +719,10 @@ private fun TorrentDetailContent(detail: TorrentDetail, state: UiState, vm: Main
             }
         }
 
-        if (detail.facts.isNotEmpty()) {
+        if (validFacts.isNotEmpty()) {
             item(key = "facts") {
                 DetailCard(title = "About", slot = nextSlot()) {
-                    detail.facts.forEach { (label, value) ->
+                    validFacts.forEach { (label, value) ->
                         DetailRow(label = label, value = value)
                     }
                 }
@@ -1363,4 +1379,34 @@ private fun findDetailRow(rows: List<Pair<String, String>>, keyword: String): St
     return rows.firstOrNull { (k, v) ->
         v.isNotBlank() && k.contains(keyword, ignoreCase = true)
     }?.second
+}
+
+private fun isMeaningfulMeta(raw: String): Boolean {
+    val clean = raw.trim()
+    if (clean.isEmpty()) return false
+    return when (clean.lowercase()) {
+        "n/a", "na", "-", "--", "—", "none", "unknown", "null", "tba" -> false
+        else -> true
+    }
+}
+
+private fun isMeaningfulRating(raw: String): Boolean {
+    if (!isMeaningfulMeta(raw)) return false
+    return raw.any { it.isDigit() }
+}
+
+private fun dedupeListValue(key: String, raw: String): String {
+    val isListKey = key.contains("lang", ignoreCase = true) ||
+        key.contains("audio", ignoreCase = true) ||
+        key.contains("sub", ignoreCase = true) ||
+        key.contains("genre", ignoreCase = true)
+    if (!isListKey || !raw.contains(',')) return raw.trim()
+    val seen = LinkedHashSet<String>()
+    raw.split(',').forEach { token ->
+        val clean = token.trim()
+        if (clean.isNotEmpty() && isMeaningfulMeta(clean)) {
+            seen.add(clean)
+        }
+    }
+    return seen.joinToString(", ")
 }

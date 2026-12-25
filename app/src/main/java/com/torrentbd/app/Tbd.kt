@@ -65,11 +65,10 @@ object Tbd {
     /** Categories on the home page Torrents block (the site's own names). */
     val HOME_CATEGORIES = listOf("Movies", "TV", "Games", "Music", "Anime", "E-books", "Tutorials")
 
-    /** Values of the home page's All / Staff Picks / Top-rated / Trending switch (field `sf`). */
+    /** Values of the home page's All / Staff Picks / Trending switch (field `sf`). Top-rated is hidden on torrent listings. */
     enum class HomeFilter(val value: String, val label: String) {
         ALL("All", "All"),
         STAFF_PICKS("Staff Picks", "Staff Picks"),
-        TOP_RATED("Top-rated", "Top-rated"),
         TRENDING_WEEKLY("Trending Weekly", "Trending Weekly"),
         TRENDING_MONTHLY("Trending Monthly", "Trending Monthly"),
         TRENDING_QUARTERLY("Trending Quarterly", "Trending Quarterly"),

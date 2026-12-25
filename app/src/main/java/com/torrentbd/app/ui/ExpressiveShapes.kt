@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -286,21 +288,24 @@ fun <T> ExpressiveConnectedGroup(
                     Spacer(Modifier.width(5.dp))
                     Box(
                         modifier = Modifier
-                            .height(17.dp)
+                            .widthIn(min = 20.dp)
+                            .heightIn(min = 18.dp)
                             .clip(TbdPillShape)
                             .background(
                                 if (isSelected) scheme.onPrimary.copy(alpha = 0.22f)
                                 else scheme.surfaceContainerLowest,
                             )
-                            .padding(horizontal = 5.dp),
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = if (option.badge > 99) "99+" else option.badge.toString(),
                             fontSize = 10.sp,
-                            lineHeight = 10.sp,
+                            lineHeight = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = MonoFontFamily,
+                            maxLines = 1,
+                            softWrap = false,
                             color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
                         )
                     }

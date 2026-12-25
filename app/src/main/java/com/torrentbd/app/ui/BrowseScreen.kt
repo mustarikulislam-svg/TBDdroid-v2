@@ -134,7 +134,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // 1. Header Row
@@ -550,27 +550,29 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
+                                val resolvedPoster = torrent.posterUrl.ifBlank { state.posterCache[torrent.id].orEmpty() }
                                 Box(
                                     modifier = Modifier
                                         .size(width = 64.dp, height = 48.dp)
                                         .clip(RoundedCornerShape(14.dp)),
                                 ) {
-                                    ExpressiveCategoryPoster(
-                                        category = torrent.category,
-                                        seedKey = torrent.id.ifBlank { torrent.title },
-                                        compact = true,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                    if (torrent.posterUrl.isNotBlank() && !LocalDataSaver.current) {
+                                    if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
                                         val context = LocalContext.current
                                         AsyncImage(
                                             model = ImageRequest.Builder(context)
-                                                .data(torrent.posterUrl)
+                                                .data(resolvedPoster)
                                                 .crossfade(true)
                                                 .build(),
                                             imageLoader = TbdImages.loader(context),
                                             contentDescription = torrent.title,
                                             contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        ExpressiveCategoryPoster(
+                                            category = torrent.category,
+                                            seedKey = torrent.id.ifBlank { torrent.title },
+                                            compact = true,
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }

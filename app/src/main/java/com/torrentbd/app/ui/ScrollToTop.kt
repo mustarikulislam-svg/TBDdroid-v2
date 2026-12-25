@@ -4,25 +4,32 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -37,17 +44,22 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.drop
 
 /**
- * Route-level controller for the floating "back to top" arrow. The host owns the arrow
+ * Route-level controller for the floating "back to top" action. The host owns the button
  * and the scroll distance; scrollable children register themselves with
  * [rememberScrollToTopListState] / [rememberScrollToTopScrollState].
  */
@@ -63,25 +75,23 @@ class ScrollToTopController internal constructor() {
 val LocalScrollToTop = staticCompositionLocalOf<ScrollToTopController?> { null }
 
 /**
- * Hosts the scroll-to-top arrow over a route. It tracks how far the content has been
- * scrolled from nested-scroll deltas and shows a circular arrow once the reader is well
- * down a long page. The arrow is an overlay and its programmatic scroll is not a drag,
- * so it never arms pull-to-refresh.
+ * Hosts a Material 3 Expressive organic jump-to-top button over a route.
+ * Pass [bottomOffset] = `104.dp` on tabbed screens so it clears the floating bottom bar,
+ * and `24.dp` on full-screen detail routes with no bottom bar.
  */
 @Composable
 fun ScrollToTopHost(
     modifier: Modifier = Modifier,
+    bottomOffset: Dp = 104.dp,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     val reduced = rememberReducedMotion()
     val view = LocalView.current
-    val threshold = with(density) { 640.dp.toPx() }
+    val threshold = with(density) { 560.dp.toPx() }
     var scrolled by rememberSaveable { mutableFloatStateOf(0f) }
     val controller = remember { ScrollToTopController() }
 
-    // A list snapping back to its very top (filter change, data reload, arrow tap)
-    // clears the accumulated distance so the arrow does not linger.
     LaunchedEffect(controller) {
         snapshotFlow { controller.atTop }.collect { if (it) scrolled = 0f }
     }
@@ -102,6 +112,26 @@ fun ScrollToTopHost(
     }
 
     val show = scrolled >= threshold && !controller.atTop
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.88f else 1f,
+        animationSpec = if (reduced) snap() else spring(
+            dampingRatio = 0.55f,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "jumpTopScale",
+    )
+    val pressRotate by animateFloatAsState(
+        targetValue = if (pressed) -12f else 0f,
+        animationSpec = if (reduced) snap() else spring(
+            dampingRatio = 0.6f,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "jumpTopRotate",
+    )
+    val organicShape = remember { OrganicClipShape(OrganicShape.COOKIE_7) }
+    val scheme = MaterialTheme.colorScheme
 
     CompositionLocalProvider(LocalScrollToTop provides controller) {
         Box(modifier.nestedScroll(connection)) {
@@ -111,39 +141,67 @@ fun ScrollToTopHost(
                 enter = if (reduced) {
                     EnterTransition.None
                 } else {
-                    fadeIn(tween(160)) + scaleIn(tween(180), initialScale = 0.8f)
+                    fadeIn(tween(180)) + scaleIn(
+                        animationSpec = spring(
+                            dampingRatio = 0.58f,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                        initialScale = 0.65f,
+                    )
                 },
                 exit = if (reduced) {
                     ExitTransition.None
                 } else {
-                    fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.8f)
+                    fadeOut(tween(140)) + scaleOut(
+                        animationSpec = tween(140),
+                        targetScale = 0.72f,
+                    )
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = 92.dp),
+                    .padding(end = 18.dp, bottom = bottomOffset),
             ) {
-                SmallFloatingActionButton(
-                    onClick = {
-                        view.confirmHaptic()
-                        scrolled = 0f
-                        controller.scrollToTop()
-                    },
-                    shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                Surface(
+                    shape = organicShape,
+                    color = scheme.primaryContainer,
+                    contentColor = scheme.onPrimaryContainer,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .size(50.dp)
+                        .graphicsLayer {
+                            scaleX = pressScale
+                            scaleY = pressScale
+                            rotationZ = pressRotate
+                        }
+                        .semantics { contentDescription = "Scroll to top" }
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = {
+                                view.confirmHaptic()
+                                scrolled = 0f
+                                controller.scrollToTop()
+                            },
+                        ),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ArrowUpward,
-                        contentDescription = "Scroll to top",
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.KeyboardArrowUp,
+                            contentDescription = null,
+                            tint = scheme.onPrimaryContainer,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** [rememberLazyListState] that also answers the host's scroll-to-top arrow. */
+/** [rememberLazyListState] that also answers the host's scroll-to-top button. */
 @Composable
 fun rememberScrollToTopListState(): LazyListState {
     val state = rememberLazyListState()
@@ -156,7 +214,7 @@ fun rememberScrollToTopListState(): LazyListState {
     return state
 }
 
-/** [rememberScrollState] that also answers the host's scroll-to-top arrow. */
+/** [rememberScrollState] that also answers the host's scroll-to-top button. */
 @Composable
 fun rememberScrollToTopScrollState(): ScrollState {
     val state = rememberScrollState()
@@ -169,12 +227,6 @@ fun rememberScrollToTopScrollState(): ScrollState {
     return state
 }
 
-/**
- * One continuous eased glide back to the top. The default LazyList spring starts abruptly
- * and slams into place on a long list; this scales the duration with the distance and
- * decelerates into the top. The remaining distance is estimated from the visible rows and
- * any leftover tail is finished with the list's own item animation.
- */
 private suspend fun LazyListState.glideToTop() {
     if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) return
     val visible = layoutInfo.visibleItemsInfo

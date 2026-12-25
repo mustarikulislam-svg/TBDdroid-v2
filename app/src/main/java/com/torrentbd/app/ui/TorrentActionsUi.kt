@@ -1,6 +1,7 @@
 package com.torrentbd.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -48,10 +50,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.torrentbd.app.MainViewModel
@@ -103,138 +111,106 @@ fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel)
                 fontWeight = FontWeight.Bold,
                 color = scheme.primary,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilledTonalButton(
-                    onClick = { vm.toggleTorrentBookmark(id, !action.bookmarked) },
-                    enabled = busy.isBlank(),
-                    shape = TbdPillShape,
-                    colors = if (action.bookmarked) {
-                        ButtonDefaults.filledTonalButtonColors(
-                            containerColor = scheme.primary,
-                            contentColor = scheme.onPrimary,
-                        )
-                    } else ButtonDefaults.filledTonalButtonColors(),
-                ) {
-                    if (busy == "bookmark:$id") {
-                        ExpressiveLoader(size = 14.dp, contained = false)
-                    } else {
-                        Icon(
-                            imageVector = if (action.bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        when {
+            val tiles = buildList {
+                add(
+                    ActionTileSpec(
+                        label = when {
                             busy == "bookmark:$id" -> "Saving…"
-                            action.bookmarked -> "Bookmarked"
+                            action.bookmarked -> "Saved"
                             else -> "Bookmark"
                         },
-                    )
-                }
-                FilledTonalButton(
-                    onClick = { vm.thankTorrent(id) },
-                    enabled = busy.isBlank() && !thanked,
-                    shape = TbdPillShape,
-                    colors = if (thanked) {
-                        ButtonDefaults.filledTonalButtonColors(
-                            containerColor = scheme.primary,
-                            contentColor = scheme.onPrimary,
-                        )
-                    } else ButtonDefaults.filledTonalButtonColors(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.VolunteerActivism,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        when {
+                        icon = if (action.bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkBorder,
+                        container = if (action.bookmarked) scheme.primary else scheme.surfaceContainer,
+                        content = if (action.bookmarked) scheme.onPrimary else scheme.onSurface,
+                        enabled = busy.isBlank(),
+                        loading = busy == "bookmark:$id",
+                        onClick = { vm.toggleTorrentBookmark(id, !action.bookmarked) },
+                    ),
+                )
+                add(
+                    ActionTileSpec(
+                        label = when {
                             busy == "thanks:$id" -> "Sending…"
                             thanked -> "Thanked"
                             else -> "Thank"
                         },
-                    )
-                }
-                FilledTonalButton(
-                    onClick = { vm.repTorrent(id) },
-                    enabled = busy.isBlank() && !repped,
-                    shape = TbdPillShape,
-                    colors = if (repped) {
-                        ButtonDefaults.filledTonalButtonColors(
-                            containerColor = scheme.primary,
-                            contentColor = scheme.onPrimary,
-                        )
-                    } else ButtonDefaults.filledTonalButtonColors(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ThumbUp,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        when {
+                        icon = Icons.Outlined.VolunteerActivism,
+                        container = if (thanked) scheme.primaryContainer else scheme.surfaceContainer,
+                        content = if (thanked) scheme.onPrimaryContainer else scheme.onSurface,
+                        enabled = busy.isBlank() && !thanked,
+                        loading = busy == "thanks:$id",
+                        onClick = { vm.thankTorrent(id) },
+                    ),
+                )
+                add(
+                    ActionTileSpec(
+                        label = when {
                             busy == "rep:$id" -> "Sending…"
                             repped -> "Repped"
                             else -> "Rep +"
                         },
-                    )
-                }
+                        icon = Icons.Outlined.ThumbUp,
+                        container = if (repped) scheme.primaryContainer else scheme.surfaceContainer,
+                        content = if (repped) scheme.onPrimaryContainer else scheme.onSurface,
+                        enabled = busy.isBlank() && !repped,
+                        loading = busy == "rep:$id",
+                        onClick = { vm.repTorrent(id) },
+                    ),
+                )
                 if (action.canGift) {
-                    FilledTonalButton(
-                        onClick = { showGift = true },
-                        enabled = busy.isBlank(),
-                        shape = TbdPillShape,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = scheme.tertiaryContainer,
-                            contentColor = scheme.onTertiaryContainer,
+                    add(
+                        ActionTileSpec(
+                            label = "Gift SB",
+                            icon = Icons.Outlined.CardGiftcard,
+                            container = scheme.tertiaryContainer,
+                            content = scheme.onTertiaryContainer,
+                            enabled = busy.isBlank(),
+                            loading = busy == "gift:$id",
+                            onClick = { showGift = true },
                         ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CardGiftcard,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Gift SB")
-                    }
+                    )
                 }
                 if (!reseedSent) {
-                    OutlinedButton(
-                        onClick = { showReseed = true },
-                        enabled = busy.isBlank(),
-                        shape = TbdPillShape,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Reseed")
-                    }
-                }
-                TextButton(
-                    onClick = { showReport = true },
-                    enabled = busy.isBlank(),
-                    shape = TbdPillShape,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = scheme.error,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Flag,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                    add(
+                        ActionTileSpec(
+                            label = "Reseed",
+                            icon = Icons.Outlined.Refresh,
+                            container = scheme.surfaceContainer,
+                            content = scheme.onSurface,
+                            enabled = busy.isBlank(),
+                            loading = busy == "reseed:$id",
+                            onClick = { showReseed = true },
+                        ),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Report")
+                }
+                add(
+                    ActionTileSpec(
+                        label = "Report",
+                        icon = Icons.Outlined.Flag,
+                        container = scheme.errorContainer.copy(alpha = 0.45f),
+                        content = scheme.error,
+                        enabled = busy.isBlank(),
+                        loading = busy == "report:$id",
+                        onClick = { showReport = true },
+                    ),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.chunked(3).forEach { rowTiles ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        rowTiles.forEach { spec ->
+                            ExpressiveActionTile(
+                                spec = spec,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(3 - rowTiles.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
             if (thanked && repped) {
@@ -659,6 +635,67 @@ fun TorrentCommentComposer(detailId: String, state: UiState, vm: MainViewModel) 
                 text = "Comments are public. One comment per 60 seconds.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private data class ActionTileSpec(
+    val label: String,
+    val icon: ImageVector,
+    val container: Color,
+    val content: Color,
+    val enabled: Boolean,
+    val loading: Boolean,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun ExpressiveActionTile(
+    spec: ActionTileSpec,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        shape = shape,
+        color = spec.container,
+        contentColor = spec.content,
+        modifier = modifier
+            .height(64.dp)
+            .clip(shape)
+            .alpha(if (spec.enabled || spec.loading) 1f else 0.72f)
+            .clickable(enabled = spec.enabled) {
+                view.tickHaptic()
+                spec.onClick()
+            },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (spec.loading) {
+                ExpressiveLoader(size = 18.dp, color = spec.content, contained = false)
+            } else {
+                Icon(
+                    imageVector = spec.icon,
+                    contentDescription = null,
+                    tint = spec.content,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = spec.label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = spec.content,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -65,6 +65,7 @@ data class UiState(
     val error: String? = null,
     val info: String? = null,
     val tab: Int = 0,
+    val vaultTab: Int = 0,
     val downloadingId: String = "",
 
     // exclusives carousel from the home page
@@ -370,11 +371,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Resolves real poster thumbnails for Discover/list rows from torrents-details.php
-     * (ajsearch.php listing rows do not include poster URLs). Rate-limited to max concurrency 2
-     * with ~120ms polite spacing, and skipped when Data Saver is enabled.
+     * Resolves real poster thumbnails for Discover & Explore rows from torrents-details.php
+     * (ajsearch.php and ajgettorrents.php rows do not include poster URLs).
+     * Streams resolved posters into [UiState.posterCache] immediately as each finishes so
+     * newly loaded pages pop in without waiting for the entire batch or returning from detail.
      */
-    fun hydrateThumbnails(torrents: List<Torrent>, limit: Int = 15) {
+    fun hydrateThumbnails(torrents: List<Torrent>, limit: Int = 40) {
         if (state.dataSaver || !state.signedIn) return
         val targets = torrents
             .filter {
@@ -386,23 +388,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .distinctBy { it.id }
             .take(limit)
         if (targets.isEmpty()) return
-        targets.forEach { posterAttempted += it.id }
         val prev = posterHydrateJob
         posterHydrateJob = viewModelScope.launch {
             prev?.join()
-            val sem = Semaphore(2)
-            val resolved = targets.map { torrent ->
+            val sem = Semaphore(3)
+            val pendingBatch = mutableMapOf<String, String>()
+            val jobs = targets.map { torrent ->
                 async {
                     sem.withPermit {
-                        val url = runCatching { session.fetchTorrentPoster(torrent.id) }
-                            .getOrDefault("")
-                        delay(120L)
-                        if (url.isNotBlank()) torrent.id to url else null
+                        val result = runCatching { session.fetchTorrentPoster(torrent.id) }
+                        if (result.isSuccess) {
+                            posterAttempted += torrent.id
+                            val url = result.getOrDefault("")
+                            if (url.isNotBlank()) {
+                                synchronized(pendingBatch) {
+                                    pendingBatch[torrent.id] = url
+                                }
+                                // Stream every resolved poster immediately so thumbnails pop in live.
+                                val snapshot = synchronized(pendingBatch) {
+                                    val copy = pendingBatch.toMap()
+                                    pendingBatch.clear()
+                                    copy
+                                }
+                                if (snapshot.isNotEmpty()) {
+                                    state = state.copy(posterCache = mergeAndPersistPosters(snapshot))
+                                }
+                            }
+                        }
+                        delay(80L)
                     }
                 }
-            }.awaitAll().filterNotNull().toMap()
-            if (resolved.isNotEmpty()) {
-                state = state.copy(posterCache = mergeAndPersistPosters(resolved))
+            }
+            jobs.awaitAll()
+            val tail = synchronized(pendingBatch) {
+                val copy = pendingBatch.toMap()
+                pendingBatch.clear()
+                copy
+            }
+            if (tail.isNotEmpty()) {
+                state = state.copy(posterCache = mergeAndPersistPosters(tail))
             }
         }
     }
@@ -879,6 +903,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         homeHasNext = result.hasNext,
                         homeLoaded = true,
                     )
+                    hydrateThumbnails(result.items, limit = 40)
                 }
                 .onFailure { failure ->
                     state = state.copy(homeLoading = false)
@@ -1287,11 +1312,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openProfile() {
-        // Profile is a root destination: close any detail/overlay above it so tapping the
-        // avatar always lands on the profile, then load a fresh snapshot.
+    fun setVaultTab(index: Int) {
+        val clamped = index.coerceIn(0, 5)
+        if (state.vaultTab == clamped) return
+        state = state.copy(vaultTab = clamped)
+    }
+
+    /** Routes Discover cards, profile taps, and shortcuts directly to the unified Vault tab. */
+    fun openVault(tabIndex: Int = 0) {
+        val clamped = tabIndex.coerceIn(0, 5)
         state = state.copy(
-            showProfile = true,
+            tab = 3,
+            vaultTab = clamped,
+            showProfile = false,
             overlay = null,
             torrentDetail = null,
             torrentDetailId = "",
@@ -1316,10 +1349,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             viewedProfile = null,
             viewedProfileLoading = false,
             viewedFromProfile = false,
-            profile = null,
             error = null,
         )
-        loadProfile(force = true)
+        when (clamped) {
+            1 -> loadActivityFull()
+            2 -> loadHnr()
+            3 -> loadSeedbonus()
+            4 -> {
+                if (state.bookmarks == null && !state.bookmarksLoading) loadBookmarks()
+                if (state.downloadHistory.isEmpty() && !state.downloadHistoryLoading) loadDownloadHistory(reset = true)
+            }
+            else -> loadProfile(force = state.profile == null)
+        }
+    }
+
+    fun openProfile() {
+        openVault(0)
     }
 
     fun closeProfile() {
@@ -1590,6 +1635,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     hasNext = result.hasNext,
                     searched = true,
                 )
+                if (scope == Tbd.SearchScope.TORRENTS && result.torrents.isNotEmpty()) {
+                    hydrateThumbnails(result.torrents, limit = 30)
+                }
             }.onFailure { failure ->
                 state = state.copy(
                     busy = false,
@@ -1883,8 +1931,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- full activity
 
     fun openActivity() {
-        state = state.copy(overlay = Overlay.Activity, error = null)
-        loadActivityFull()
+        openVault(1)
     }
 
     fun loadActivityFull() {
@@ -2181,8 +2228,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- seedbonus
 
     fun openSeedbonus() {
-        state = state.copy(overlay = Overlay.Seedbonus, error = null)
-        loadSeedbonus()
+        openVault(3)
     }
 
     fun loadSeedbonus() {
@@ -2256,8 +2302,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- hit & run
 
     fun openHnr() {
-        state = state.copy(overlay = Overlay.Hnr, error = null)
-        loadHnr()
+        openVault(2)
     }
 
     fun loadHnr() {

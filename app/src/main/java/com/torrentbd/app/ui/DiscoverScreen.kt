@@ -115,7 +115,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
 
     LaunchedEffect(state.homeTorrents, dataSaver) {
         if (!dataSaver && state.homeTorrents.isNotEmpty()) {
-            vm.hydrateThumbnails(state.homeTorrents)
+            vm.hydrateThumbnails(state.homeTorrents, limit = 40)
         }
     }
 
@@ -150,10 +150,11 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
         )?.let { "$it up" } ?: "Live account"
     }
     val bonusValue = remember(state.seedbonusInfo, allProfileRows, ratioValue) {
-        state.seedbonusInfo?.balance?.takeIf { it.isNotBlank() && it != ratioValue }
+        val raw = state.seedbonusInfo?.balance?.takeIf { it.isNotBlank() && it != ratioValue }
             ?: findProfileStat(allProfileRows, listOf("seedbonus", "bonus"), listOf("rate", "hour"))
                 ?.takeIf { it != ratioValue }
             ?: "—"
+        raw.replace(Regex("\\s+([KMBkmb])$"), "$1")
     }
     val seeding = state.activityInfo?.seeding ?: state.profile?.activity?.seeding ?: 0
     val leeching = state.activityInfo?.leeching ?: state.profile?.activity?.leeching ?: 0
@@ -169,7 +170,6 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
         listOf(
             Tbd.HomeFilter.ALL to "All",
             Tbd.HomeFilter.STAFF_PICKS to "Staff Picks",
-            Tbd.HomeFilter.TOP_RATED to "Top-rated",
             Tbd.HomeFilter.TRENDING_WEEKLY to "Weekly",
             Tbd.HomeFilter.TRENDING_MONTHLY to "Monthly",
         )
@@ -183,7 +183,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
             start = 16.dp,
             end = 16.dp,
             top = 12.dp,
-            bottom = 112.dp,
+            bottom = 124.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -331,44 +331,62 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         )
                     }
 
-                    // Morphing pill-dot carousel indicator
-                    val indicatorCount = minOf(exclusives.size, 8)
-                    val activeDot = pagerState.currentPage % indicatorCount
+                    // Exact 1:1 morphing pill-dot carousel indicator matching all available exclusives
+                    val activeDot = pagerState.currentPage.coerceIn(0, (exclusives.size - 1).coerceAtLeast(0))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        repeat(indicatorCount) { idx ->
-                            val isActive = idx == activeDot
-                            val dotW by animateDpAsState(
-                                targetValue = if (isActive) 28.dp else 8.dp,
-                                animationSpec = if (reduced) snap() else spring(
-                                    dampingRatio = 0.7f,
-                                    stiffness = Spring.StiffnessMedium,
-                                ),
-                                label = "heroDot",
-                            )
-                            val dotColor by animateColorAsState(
-                                targetValue = if (isActive) scheme.primary else scheme.outlineVariant,
-                                animationSpec = if (reduced) snap() else TbdMotion.effects(),
-                                label = "heroDotColor",
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = 3.dp)
-                                    .width(dotW)
-                                    .height(8.dp)
-                                    .clip(TbdPillShape)
-                                    .background(dotColor)
-                                    .clickable {
-                                        scope.launch {
-                                            view.tickHaptic()
-                                            pagerState.animateScrollToPage(idx)
-                                        }
-                                    },
-                            )
+                        Row(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            repeat(exclusives.size) { idx ->
+                                val isActive = idx == activeDot
+                                val dotSize = if (exclusives.size > 12) 6.dp else 7.dp
+                                val dotW by animateDpAsState(
+                                    targetValue = if (isActive) 22.dp else dotSize,
+                                    animationSpec = if (reduced) snap() else spring(
+                                        dampingRatio = 0.72f,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                    label = "heroDot",
+                                )
+                                val dotColor by animateColorAsState(
+                                    targetValue = if (isActive) scheme.primary else scheme.outlineVariant,
+                                    animationSpec = if (reduced) snap() else TbdMotion.effects(),
+                                    label = "heroDotColor",
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(dotW)
+                                        .height(dotSize)
+                                        .clip(TbdPillShape)
+                                        .background(dotColor)
+                                        .clickable {
+                                            scope.launch {
+                                                view.tickHaptic()
+                                                pagerState.animateScrollToPage(idx)
+                                            }
+                                        },
+                                )
+                            }
                         }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "${activeDot + 1}/${exclusives.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
             }
@@ -391,7 +409,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         watermarkColor = scheme.primary.copy(alpha = 0.25f),
                         onClick = {
                             view.tickHaptic()
-                            vm.openProfile()
+                            vm.openVault(0)
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -405,7 +423,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         watermarkColor = scheme.tertiary.copy(alpha = 0.25f),
                         onClick = {
                             view.tickHaptic()
-                            vm.openSeedbonus()
+                            vm.openVault(3)
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -424,7 +442,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         watermarkColor = scheme.secondary.copy(alpha = 0.25f),
                         onClick = {
                             view.tickHaptic()
-                            vm.openActivity()
+                            vm.openVault(1)
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -438,7 +456,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         watermarkColor = if (hnrCount > 0) sem.warning.copy(alpha = 0.25f) else sem.success.copy(alpha = 0.25f),
                         onClick = {
                             view.tickHaptic()
-                            vm.openHnr()
+                            vm.openVault(2)
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -730,11 +748,6 @@ private fun ExclusiveHeroCard(
             .background(scheme.surfaceContainer)
             .clickable(onClick = onOpen),
     ) {
-        ExpressiveCategoryPoster(
-            category = "Exclusive",
-            seedKey = item.id.ifBlank { item.title },
-            modifier = Modifier.fillMaxSize(),
-        )
         if (!dataSaver && item.posterUrl.isNotBlank()) {
             val context = LocalContext.current
             AsyncImage(
@@ -745,6 +758,12 @@ private fun ExclusiveHeroCard(
                 imageLoader = TbdImages.loader(context),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            ExpressiveCategoryPoster(
+                category = "Exclusive",
+                seedKey = item.id.ifBlank { item.title },
                 modifier = Modifier.fillMaxSize(),
             )
         }
