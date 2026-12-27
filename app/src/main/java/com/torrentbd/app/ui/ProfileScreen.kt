@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -178,8 +179,11 @@ fun ProfileAvatar(url: String, size: Int, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         if (url.isNotBlank() && !LocalDataSaver.current) {
+            val request = remember(context, url) {
+                ImageRequest.Builder(context).data(url).crossfade(true).build()
+            }
             AsyncImage(
-                model = ImageRequest.Builder(context).data(url).crossfade(true).build(),
+                model = request,
                 imageLoader = TbdImages.loader(context),
                 contentDescription = "Profile picture",
                 contentScale = ContentScale.Crop,

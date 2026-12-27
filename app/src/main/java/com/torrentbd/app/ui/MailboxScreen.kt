@@ -452,8 +452,7 @@ private fun MailThreadCard(
                     if (thread.date.isNotBlank()) {
                         Text(
                             text = thread.date,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = MonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall.tnum(),
                             fontSize = 10.sp,
                             color = if (thread.unread) scheme.primary else scheme.onSurfaceVariant,
                             maxLines = 1,
@@ -488,8 +487,7 @@ private fun MailThreadCard(
                         ) {
                             Text(
                                 text = thread.messages.size.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = MonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall.tnum(),
                                 fontSize = 10.sp,
                                 color = scheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
@@ -748,8 +746,7 @@ private fun ChatBubble(message: MailMessage) {
                 if (message.time.isNotBlank()) {
                     Text(
                         text = message.time,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = MonoFontFamily,
+                        style = MaterialTheme.typography.labelSmall.tnum(),
                         fontSize = 10.sp,
                         color = (if (message.mine) scheme.onPrimaryContainer else scheme.onSurfaceVariant).copy(alpha = 0.72f),
                         modifier = Modifier.align(Alignment.End),

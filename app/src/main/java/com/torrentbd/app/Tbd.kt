@@ -349,6 +349,8 @@ object Tbd {
     /** Turns a site-relative asset path into an absolute URL. */
     fun absoluteUrl(path: String): String = when {
         path.isBlank() -> ""
+        path.startsWith("http://") && path.contains("torrentbd", ignoreCase = true) ->
+            "https://" + path.removePrefix("http://")
         path.startsWith("http://") || path.startsWith("https://") -> path
         path.startsWith("//") -> "https:$path"
         path.startsWith("/") -> BASE + path
@@ -1559,20 +1561,63 @@ object TbdParser {
 
     // ---- one torrent ----
 
-    /** Lightweight poster extractor used by Discover thumbnail hydration. */
-    fun parseTorrentPoster(html: String): String {
+    /** Broad poster extractor used by Discover/Staff Picks thumbnail hydration and detail views. */
+    fun parseTorrentPoster(html: String, descriptionHtml: String = ""): String {
+        if (html.isBlank() && descriptionHtml.isBlank()) return ""
         val doc = Jsoup.parse(html)
-        val img = doc.selectFirst("img.pposter") ?: return ""
-        val raw = img.attr("data-src-og")
-            .ifBlank { img.attr("data-src") }
-            .ifBlank { img.attr("src") }
-            .trim()
-        if (raw.isEmpty()) return ""
-        val lower = raw.lowercase()
-        if (lower.startsWith("data:") || lower.contains("transparent-sq") || lower.contains("default_avatar")) {
-            return ""
+        return extractDetailPoster(doc, descriptionHtml)
+    }
+
+    private fun extractDetailPoster(doc: Document, descriptionHtml: String = ""): String {
+        fun firstGoodUrl(img: Element): String {
+            val raw = sequenceOf(
+                img.attr("data-src-og"),
+                img.attr("data-src"),
+                img.attr("data-original"),
+                img.attr("data-lazy-src"),
+                img.attr("data-thumb"),
+                img.attr("data-poster"),
+                firstFromSrcset(img.attr("data-srcset")),
+                firstFromSrcset(img.attr("srcset")),
+                img.attr("src"),
+            ).map { it.trim() }.firstOrNull { !isBadPosterUrl(it) }.orEmpty()
+            return if (raw.isEmpty()) "" else Tbd.absoluteUrl(raw)
         }
-        return Tbd.absoluteUrl(raw)
+
+        // 1. Canonical poster node on torrent detail pages.
+        for (img in doc.select("img.pposter, .tposter img, .torrent-poster img, img.torrent-poster, img.poster, img.t-thumb, img.torrent-thumb, img.preview")) {
+            val url = firstGoodUrl(img)
+            if (url.isNotEmpty()) return url
+        }
+
+        // 2. OpenGraph / Twitter card metadata fallback.
+        for (meta in doc.select("meta[property='og:image'], meta[name='og:image'], meta[name='twitter:image'], meta[property='twitter:image']")) {
+            val content = meta.attr("content").trim()
+            if (!isBadPosterUrl(content) && !content.lowercase().contains("/logo")) {
+                return Tbd.absoluteUrl(content)
+            }
+        }
+
+        // 3. First valid non-icon image in the torrent description (covers games, music, anime, etc.).
+        val descRoot: Element? = if (descriptionHtml.isNotBlank()) {
+            Jsoup.parse(descriptionHtml).body()
+        } else {
+            doc.selectFirst("#torrent-description, .torrent-description, div.torrent-desc, #torrent-desc, .torrent-details-description, .description")
+        }
+        if (descRoot != null) {
+            for (img in descRoot.select("img")) {
+                val cls = img.className().lowercase()
+                if (cls.contains("cat-pic") || cls.contains("flag") || cls.contains("smiley") || cls.contains("emoji") || cls.contains("avatar")) {
+                    continue
+                }
+                val w = img.attr("width").filter { it.isDigit() }.toIntOrNull()
+                val h = img.attr("height").filter { it.isDigit() }.toIntOrNull()
+                if ((w != null && w in 1..48) || (h != null && h in 1..48)) continue
+                val url = firstGoodUrl(img)
+                if (url.isNotEmpty()) return url
+            }
+        }
+        return ""
     }
 
     fun parseTorrentDetail(html: String, id: String, descriptionHtml: String = ""): TorrentDetail {
@@ -1614,17 +1659,7 @@ object TbdParser {
             .orEmpty()
             .ifEmpty { id }
 
-        val posterNode = doc.selectFirst("img.pposter")
-        val poster = posterNode?.let {
-            it.attr("data-src-og").ifBlank { it.attr("data-src") }.ifBlank { it.attr("src") }.trim()
-        }.orEmpty().let { raw ->
-            val lower = raw.lowercase()
-            if (raw.isEmpty() || lower.startsWith("data:") || lower.contains("transparent-sq") || lower.contains("default_avatar")) {
-                ""
-            } else {
-                Tbd.absoluteUrl(raw)
-            }
-        }
+        val poster = extractDetailPoster(doc, descriptionHtml)
 
         // The description (MediaInfo, screenshots, notes) is not in the page HTML: the site
         // injects it from ajloaddescr.php. Fall back to an inline container if one exists.
@@ -4010,33 +4045,42 @@ object TbdParser {
     private fun digits(text: String?): Int =
         text?.filter { it.isDigit() }?.toIntOrNull() ?: 0
 
+    private fun firstFromSrcset(srcset: String): String =
+        srcset.split(',').firstOrNull()?.trim()?.substringBefore(' ')?.trim().orEmpty()
+
+    private fun isBadPosterUrl(raw: String): Boolean {
+        if (raw.isBlank()) return true
+        val lower = raw.lowercase()
+        return lower.startsWith("data:") ||
+            lower.contains("transparent-sq") ||
+            lower.contains("spacer") ||
+            lower.contains("blank.") ||
+            lower.contains("free.gif") ||
+            lower.contains("cat_pic") ||
+            lower.contains("categories/") ||
+            lower.contains("/cat/") ||
+            lower.contains("icons/") ||
+            lower.contains("flags/") ||
+            lower.contains("smilies/") ||
+            lower.contains("smileys/") ||
+            lower.contains("badges/") ||
+            lower.contains("internal.") ||
+            lower.contains("vip.") ||
+            lower.contains("star.") ||
+            lower.contains("new.gif") ||
+            lower.contains("hot.gif") ||
+            lower.contains("sprite") ||
+            lower.contains("default_avatar") ||
+            lower.contains("no-poster") ||
+            lower.contains("no_poster") ||
+            lower.contains("noposter") ||
+            lower.contains("placeholder") ||
+            lower.contains("favicon") ||
+            lower.endsWith(".svg")
+    }
+
     /** Extracts a real thumbnail/poster URL from a torrent row, ignoring category/badge icons. */
     private fun extractPosterUrl(row: Element): String {
-        fun isBadImage(raw: String): Boolean {
-            if (raw.isBlank()) return true
-            val lower = raw.lowercase()
-            return lower.startsWith("data:") ||
-                lower.contains("transparent-sq") ||
-                lower.contains("spacer") ||
-                lower.contains("blank.") ||
-                lower.contains("free.gif") ||
-                lower.contains("cat_pic") ||
-                lower.contains("categories/") ||
-                lower.contains("/cat/") ||
-                lower.contains("icons/") ||
-                lower.contains("flags/") ||
-                lower.contains("smilies/") ||
-                lower.contains("smileys/") ||
-                lower.contains("badges/") ||
-                lower.contains("internal.") ||
-                lower.contains("vip.") ||
-                lower.contains("star.") ||
-                lower.contains("new.gif") ||
-                lower.contains("hot.gif") ||
-                lower.contains("sprite") ||
-                lower.endsWith(".svg")
-        }
-
         val candidates = row.select("img.pposter, img.t-thumb, img.torrent-thumb, img.poster, img.preview, img")
         for (img in candidates) {
             val cls = img.className().lowercase()
@@ -4047,13 +4091,16 @@ object TbdParser {
                 img.attr("data-src-og"),
                 img.attr("data-src"),
                 img.attr("data-original"),
+                img.attr("data-lazy-src"),
                 img.attr("data-thumb"),
                 img.attr("data-poster"),
                 img.attr("data-img"),
                 img.attr("data-preview"),
                 img.attr("data-bg"),
+                firstFromSrcset(img.attr("data-srcset")),
+                firstFromSrcset(img.attr("srcset")),
                 img.attr("src"),
-            ).map { it.trim() }.firstOrNull { !isBadImage(it) }.orEmpty()
+            ).map { it.trim() }.firstOrNull { !isBadPosterUrl(it) }.orEmpty()
             if (raw.isEmpty()) continue
             val w = img.attr("width").filter { it.isDigit() }.toIntOrNull()
             val h = img.attr("height").filter { it.isDigit() }.toIntOrNull()
@@ -4071,19 +4118,19 @@ object TbdParser {
                 el.attr("data-img"),
                 el.attr("data-preview"),
                 el.attr("data-bg"),
-            ).map { it.trim() }.firstOrNull { !isBadImage(it) }.orEmpty()
+            ).map { it.trim() }.firstOrNull { !isBadPosterUrl(it) }.orEmpty()
             if (direct.isNotEmpty()) return Tbd.absoluteUrl(direct)
 
             val style = el.attr("style")
             if (style.isNotBlank()) {
                 val match = bgRegex.find(style)?.groupValues?.get(1)?.trim().orEmpty()
-                if (!isBadImage(match)) return Tbd.absoluteUrl(match)
+                if (!isBadPosterUrl(match)) return Tbd.absoluteUrl(match)
             }
 
             val hover = el.attr("data-tooltip") + " " + el.attr("onmouseover")
             if (hover.isNotBlank()) {
                 val match = imgTagRegex.find(hover)?.groupValues?.get(1)?.trim().orEmpty()
-                if (!isBadImage(match)) return Tbd.absoluteUrl(match)
+                if (!isBadPosterUrl(match)) return Tbd.absoluteUrl(match)
             }
         }
         return ""

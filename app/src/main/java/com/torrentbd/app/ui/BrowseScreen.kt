@@ -38,7 +38,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
@@ -65,8 +64,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -75,12 +72,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.SearchFilters
 import com.torrentbd.app.Tbd
-import com.torrentbd.app.TbdImages
 import com.torrentbd.app.UiState
 
 /**
@@ -459,8 +453,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                             append(state.total?.let { "$it results" } ?: "$resultCount results")
                             append(" · Page ${state.page}")
                         },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = MonoFontFamily,
+                        style = MaterialTheme.typography.labelMedium.tnum(),
                         color = scheme.onSurfaceVariant,
                     )
                     Row(
@@ -795,9 +788,8 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                     ) {
                         Text(
                             text = "Page ${state.page}",
-                            fontFamily = MonoFontFamily,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.tnum(),
                         )
                     }
                     Spacer(Modifier.width(8.dp))

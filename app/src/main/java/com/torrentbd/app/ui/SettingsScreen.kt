@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.torrentbd.app.AppLanguage
 import com.torrentbd.app.BuildConfig
+import com.torrentbd.app.InstallStage
 import com.torrentbd.app.LocaleHelper
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.OfflineCache
@@ -311,94 +310,77 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
 
         // ------------------------------------------------------------ Updates & Releases
         SettingsGroupCard(title = "Updates & Releases") {
+            val install = state.updateInstall
+            val available = state.updateInfo
+            val pct = (install.progress.coerceIn(0f, 1f) * 100f).toInt()
+            val subtitle = when {
+                install.stage == InstallStage.DOWNLOADING -> "Downloading update… $pct%"
+                install.stage == InstallStage.NEEDS_PERMISSION -> "Allow installs from this source to finish"
+                install.stage == InstallStage.READY -> "Downloaded · Tap Install to finish"
+                install.stage == InstallStage.ERROR -> install.error ?: "Update failed"
+                state.updateChecking -> "Checking GitHub releases…"
+                available != null -> "${available.tag.ifBlank { "v${available.version}" }} available"
+                else -> "Build ${BuildConfig.VERSION_CODE} · Signed GitHub releases"
+            }
+            val buttonLabel = when {
+                install.stage == InstallStage.DOWNLOADING -> "$pct%"
+                install.stage == InstallStage.NEEDS_PERMISSION -> "Allow"
+                install.stage == InstallStage.READY -> "Install"
+                install.stage == InstallStage.ERROR -> "Retry"
+                state.updateChecking -> "Checking…"
+                available != null && available.apkUrl.isNotBlank() -> "Update"
+                else -> "Check"
+            }
+            val buttonEnabled = !state.updateChecking && install.stage != InstallStage.DOWNLOADING
+            val uriHandler = LocalUriHandler.current
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
                         text = "TBD Flow v${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.tnum(),
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Build ${BuildConfig.VERSION_CODE} · Signed GitHub releases",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.tnum(),
+                        color = if (install.stage == InstallStage.ERROR) scheme.error else scheme.onSurfaceVariant,
                     )
                 }
                 Button(
                     onClick = {
                         view.confirmHaptic()
-                        vm.checkForUpdates()
+                        when {
+                            install.stage == InstallStage.NEEDS_PERMISSION -> vm.openInstallPermissionSettings()
+                            install.stage == InstallStage.READY -> vm.installDownloadedApk()
+                            install.stage == InstallStage.ERROR -> vm.retryUpdateInstall()
+                            available != null && available.apkUrl.isNotBlank() -> vm.startUpdateInstall()
+                            available != null && available.url.isNotBlank() -> runCatching { uriHandler.openUri(available.url) }
+                            else -> vm.checkForUpdates()
+                        }
                     },
-                    enabled = !state.updateChecking,
+                    enabled = buttonEnabled,
                     shape = TbdPillShape,
                 ) {
-                    if (state.updateChecking) {
-                        ExpressiveLoader(size = 16.dp, color = scheme.onPrimary, contained = false)
-                        Spacer(Modifier.width(6.dp))
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(if (state.updateChecking) "Checking…" else "Check")
-                }
-            }
-            if (state.updateInstall.active) {
-                Spacer(Modifier.height(12.dp))
-                InlineUpdateProgressCard(
-                    state = state.updateInstall,
-                    onRetry = vm::retryUpdateInstall,
-                    onGrantPermission = vm::openInstallPermissionSettings,
-                    onInstallApk = vm::installDownloadedApk,
-                    onClose = vm::dismissUpdateInstaller,
-                )
-            } else if (state.updateInfo != null) {
-                Spacer(Modifier.height(12.dp))
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = scheme.primaryContainer,
-                    contentColor = scheme.onPrimaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = "Update ${state.updateInfo.tag} ready",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "Tap to download & install inline",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                    when {
+                        state.updateChecking || install.stage == InstallStage.DOWNLOADING -> {
+                            ExpressiveLoader(size = 16.dp, color = scheme.onPrimary, contained = false)
+                            Spacer(Modifier.width(6.dp))
                         }
-                        Button(
-                            onClick = {
-                                view.confirmHaptic()
-                                vm.startUpdateInstall()
-                            },
-                            shape = TbdPillShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = scheme.primary,
-                                contentColor = scheme.onPrimary,
-                            ),
-                        ) {
-                            Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Update")
+                        available != null && available.apkUrl.isNotBlank() && install.stage == InstallStage.IDLE -> {
+                            Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        else -> {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
                         }
                     }
+                    Text(buttonLabel)
                 }
             }
         }

@@ -14,6 +14,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.torrentbd.app.ui.ExpressivePalette
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -23,6 +25,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /** User-selectable appearance, persisted across launches. */
 enum class ThemeMode(val label: String) {
@@ -337,9 +340,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var searchJob: Job? = null
     private var searchToken = 0
     private var pendingDeepLink: DeepDestination? = null
-    private val posterAttempted = mutableSetOf<String>()
+    private val posterBlankAttempts = ConcurrentHashMap<String, Int>()
+    private val posterMergeLock = Any()
     private var posterHydrateJob: Job? = null
+    private var posterPersistJob: Job? = null
     private var posterHydrateIds: Set<String> = emptySet()
+    private var posterHydrateToken = 0
 
     private fun readPosterCache(): Map<String, String> = runCatching {
         val raw = prefs.getString("poster_cache", "").orEmpty()
@@ -357,21 +363,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun mergeAndPersistPosters(entries: Map<String, String>): Map<String, String> {
         if (entries.isEmpty()) return state.posterCache
-        val merged = LinkedHashMap<String, String>(state.posterCache)
-        entries.forEach { (k, v) ->
-            if (k.isNotBlank() && v.isNotBlank()) {
-                merged.remove(k)
-                merged[k] = v
+        val merged = synchronized(posterMergeLock) {
+            val map = LinkedHashMap<String, String>(state.posterCache)
+            entries.forEach { (k, v) ->
+                if (k.isNotBlank() && v.isNotBlank()) {
+                    map.remove(k)
+                    map[k] = v
+                }
             }
+            while (map.size > 300) {
+                val first = map.entries.firstOrNull()?.key ?: break
+                map.remove(first)
+            }
+            map
         }
-        while (merged.size > 300) {
-            val first = merged.entries.firstOrNull()?.key ?: break
-            merged.remove(first)
-        }
-        runCatching {
-            val obj = JSONObject()
-            merged.forEach { (k, v) -> obj.put(k, v) }
-            prefs.edit().putString("poster_cache", obj.toString()).apply()
+        val snapshot = HashMap<String, String>(merged)
+        posterPersistJob?.cancel()
+        posterPersistJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(350L)
+            runCatching {
+                val obj = JSONObject()
+                snapshot.forEach { (k, v) -> obj.put(k, v) }
+                prefs.edit().putString("poster_cache", obj.toString()).apply()
+            }
         }
         return merged
     }
@@ -389,7 +403,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.id.isNotBlank() &&
                     it.posterUrl.isBlank() &&
                     state.posterCache[it.id].isNullOrBlank() &&
-                    it.id !in posterAttempted
+                    (posterBlankAttempts[it.id] ?: 0) < 2
             }
             .distinctBy { it.id }
             .take(limit)
@@ -399,45 +413,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (posterHydrateJob?.isActive == true && targetIds == posterHydrateIds) return
         // Cancel stale hydration from previous filter (e.g. All -> Staff Picks) so new thumbnails load immediately.
         posterHydrateJob?.cancel()
+        val token = ++posterHydrateToken
         posterHydrateIds = targetIds
         posterHydrateJob = viewModelScope.launch {
-            val sem = Semaphore(5)
-            val pendingBatch = mutableMapOf<String, String>()
+            val sem = Semaphore(3)
             val jobs = targets.map { torrent ->
                 async {
                     sem.withPermit {
-                        val result = runCatching { session.fetchTorrentPoster(torrent.id) }
-                        if (result.isSuccess) {
-                            posterAttempted += torrent.id
-                            val url = result.getOrDefault("")
+                        if (token != posterHydrateToken) return@withPermit
+                        try {
+                            val url = session.fetchTorrentPoster(torrent.id)
+                            if (token != posterHydrateToken) return@withPermit
                             if (url.isNotBlank()) {
-                                synchronized(pendingBatch) {
-                                    pendingBatch[torrent.id] = url
+                                posterBlankAttempts.remove(torrent.id)
+                                synchronized(posterMergeLock) {
+                                    if (token == posterHydrateToken) {
+                                        state = state.copy(
+                                            posterCache = mergeAndPersistPosters(mapOf(torrent.id to url)),
+                                        )
+                                    }
                                 }
-                                val snapshot = synchronized(pendingBatch) {
-                                    val copy = pendingBatch.toMap()
-                                    pendingBatch.clear()
-                                    copy
-                                }
-                                if (snapshot.isNotEmpty()) {
-                                    state = state.copy(posterCache = mergeAndPersistPosters(snapshot))
-                                }
+                            } else {
+                                posterBlankAttempts.compute(torrent.id) { _, count -> (count ?: 0) + 1 }
                             }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (_: Throwable) {
+                            // Leave eligible for retry on next filter visit / refresh.
                         }
-                        delay(30L)
+                        delay(45L)
                     }
                 }
             }
             jobs.awaitAll()
-            val tail = synchronized(pendingBatch) {
-                val copy = pendingBatch.toMap()
-                pendingBatch.clear()
-                copy
+            if (token == posterHydrateToken) {
+                posterHydrateIds = emptySet()
             }
-            if (tail.isNotEmpty()) {
-                state = state.copy(posterCache = mergeAndPersistPosters(tail))
-            }
-            if (posterHydrateIds == targetIds) posterHydrateIds = emptySet()
         }
     }
 
@@ -828,6 +839,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setHomeFilter(filter: Tbd.HomeFilter) {
         if (state.homeFilter == filter) return
+        posterBlankAttempts.clear()
         state = state.copy(homeFilter = filter)
         loadHomeTorrents(reset = true)
     }
@@ -881,6 +893,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             homeJob?.cancel()
             posterHydrateJob?.cancel()
             posterHydrateIds = emptySet()
+            posterHydrateToken++
+            if (keepContent || filter == Tbd.HomeFilter.STAFF_PICKS) {
+                posterBlankAttempts.clear()
+            }
             homeToken++
         }
         val token = homeToken
@@ -3517,15 +3533,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val release = runCatching { session.latestRelease() }.getOrNull()
             if (release != null) {
                 prefs.edit().putLong("last_update_check", now).apply()
-                val dismissed = prefs.getString("dismissed_update", "").orEmpty()
                 val newer = isNewerVersion(release.version, BuildConfig.VERSION_NAME)
                 state = state.copy(
                     updateChecking = false,
-                    updateInfo = if (newer && dismissed != release.version) release else null,
+                    updateInfo = if (newer) release else null,
+                    updateInstall = if (!newer && state.updateInstall.stage != InstallStage.DOWNLOADING) {
+                        UpdateInstallState()
+                    } else state.updateInstall,
+                    info = when {
+                        newer -> "TBD Flow ${release.tag.ifBlank { "v${release.version}" }} is available in Settings."
+                        force -> "TBD Flow ${BuildConfig.VERSION_NAME} is up to date."
+                        else -> state.info
+                    },
                 )
-                if (force && !newer) {
-                    state = state.copy(info = "TBD Flow ${BuildConfig.VERSION_NAME} is up to date.")
-                }
             } else {
                 state = state.copy(updateChecking = false)
                 if (force) state = state.copy(error = "Could not check for updates right now.")
@@ -3533,36 +3553,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismissUpdate() {
-        state.updateInfo?.let { release ->
-            prefs.edit().putString("dismissed_update", release.version).apply()
-        }
-        state = state.copy(updateInfo = null)
-    }
-
-    /** Immediately hides the Update Available dialog and opens the full-screen M3 Expressive installer. */
     fun startUpdateInstall() {
         val release = state.updateInfo ?: return
         state = state.copy(
-            updateInfo = null,
             updateInstall = UpdateInstallState(
                 release = release,
                 stage = InstallStage.DOWNLOADING,
-                progress = 0.04f,
-                totalBytes = release.apkSize,
+                progress = 0.02f,
             ),
         )
         runApkDownload(release)
     }
 
     fun retryUpdateInstall() {
-        val release = state.updateInstall.release ?: return
+        val release = state.updateInstall.release ?: state.updateInfo ?: return
         state = state.copy(
             updateInstall = UpdateInstallState(
                 release = release,
                 stage = InstallStage.DOWNLOADING,
-                progress = 0.04f,
-                totalBytes = release.apkSize,
+                progress = 0.02f,
             ),
         )
         runApkDownload(release)
@@ -3573,32 +3582,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching {
                 val apkFile = UpdateInstaller.downloadApk(ctx, release) { read, total ->
-                    val frac = if (total > 0L) (read.toFloat() / total.toFloat()).coerceIn(0f, 0.88f) else 0.45f
+                    val frac = if (total > 0L) (read.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0.5f
                     state = state.copy(
-                        updateInstall = state.updateInstall.copy(
-                            bytesRead = read,
-                            totalBytes = total,
-                            progress = maxOf(0.04f, frac),
-                        ),
+                        updateInstall = state.updateInstall.copy(progress = maxOf(0.02f, frac)),
                     )
                 }
-                state = state.copy(
-                    updateInstall = state.updateInstall.copy(
-                        stage = InstallStage.VERIFYING,
-                        progress = 0.92f,
-                        bytesRead = apkFile.length(),
-                        totalBytes = maxOf(release.apkSize, apkFile.length()),
-                        apkFile = apkFile,
-                    ),
-                )
-                kotlinx.coroutines.delay(500)
-                state = state.copy(
-                    updateInstall = state.updateInstall.copy(
-                        stage = InstallStage.PREPARING,
-                        progress = 0.97f,
-                    ),
-                )
-                kotlinx.coroutines.delay(350)
                 if (!UpdateInstaller.canInstallPackages(ctx)) {
                     state = state.copy(
                         updateInstall = state.updateInstall.copy(
@@ -3651,10 +3639,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ),
             )
         }
-    }
-
-    fun dismissUpdateInstaller() {
-        state = state.copy(updateInstall = UpdateInstallState())
     }
 
     private fun isNewerVersion(candidate: String, current: String): Boolean {

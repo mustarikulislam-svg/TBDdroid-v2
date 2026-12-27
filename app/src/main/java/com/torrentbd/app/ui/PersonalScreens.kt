@@ -65,11 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.torrentbd.app.ActivityInfo
 import com.torrentbd.app.AppDownloads
 import com.torrentbd.app.ActivityTorrent
 import com.torrentbd.app.BonusHistoryItem
-import com.torrentbd.app.CommentItem
 import com.torrentbd.app.DownloadHistoryItem
 import com.torrentbd.app.HnrItem
 import com.torrentbd.app.LocalDownload

@@ -142,8 +142,7 @@ fun ForumsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false) {
                         ) {
                             Text(
                                 text = "${forums.groups.sumOf { it.sections.size }} sections across ${forums.groups.size} categories",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = MonoFontFamily,
+                                style = MaterialTheme.typography.labelMedium.tnum(),
                                 color = scheme.onSurfaceVariant,
                             )
                             Box(
@@ -1000,8 +999,7 @@ private fun ForumTopicRow(
         if (facts.isNotBlank()) {
             Text(
                 text = facts,
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = MonoFontFamily,
+                style = MaterialTheme.typography.labelSmall.tnum(),
                 color = scheme.onSurfaceVariant,
             )
         }
@@ -1056,8 +1054,7 @@ private fun ForumSectionCard(
             if (meta.isNotBlank()) {
                 Text(
                     text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = MonoFontFamily,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
                     fontWeight = FontWeight.SemiBold,
                     color = scheme.primary,
                     modifier = Modifier.padding(top = 4.dp),
@@ -1177,8 +1174,7 @@ private fun ForumPostCard(
                             }
                             Text(
                                 text = post.likes.ifBlank { if (upvoted) "1" else "0" },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = MonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall.tnum(),
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (upvoted) scheme.primary else scheme.onSurfaceVariant,
                             )

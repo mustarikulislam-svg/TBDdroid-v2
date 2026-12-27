@@ -183,11 +183,14 @@ fun ExpressiveAvatar(
         )
         if (imageUrl.isNotBlank() && !LocalDataSaver.current) {
             val context = LocalContext.current
-            AsyncImage(
-                model = ImageRequest.Builder(context)
+            val request = remember(context, imageUrl) {
+                ImageRequest.Builder(context)
                     .data(imageUrl)
                     .crossfade(true)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 imageLoader = TbdImages.loader(context),
                 contentDescription = label,
                 contentScale = ContentScale.Crop,
@@ -300,10 +303,10 @@ fun <T> ExpressiveConnectedGroup(
                     ) {
                         Text(
                             text = if (option.badge > 99) "99+" else option.badge.toString(),
+                            style = MaterialTheme.typography.labelSmall.tnum(),
                             fontSize = 10.sp,
                             lineHeight = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = MonoFontFamily,
                             maxLines = 1,
                             softWrap = false,
                             color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,

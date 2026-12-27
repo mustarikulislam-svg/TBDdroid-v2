@@ -17,6 +17,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -37,10 +38,14 @@ val BodyFontFamily: FontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans_700, FontWeight.Bold),
 )
 
-val MonoFontFamily: FontFamily = FontFamily(
-    Font(R.font.jetbrains_mono_500, FontWeight.Medium),
-    Font(R.font.jetbrains_mono_600, FontWeight.SemiBold),
-)
+/**
+ * Material 3 Expressive numeric styling: keeps numbers vertically aligned using OpenType
+ * tabular lining figures (`tnum`) on our bundled humanist sans/display faces instead of a
+ * boxy monospace font.
+ */
+const val TabularNumerals: String = "tnum"
+
+fun TextStyle.tnum(): TextStyle = copy(fontFeatureSettings = TabularNumerals)
 
 @Immutable
 data class SemanticColors(

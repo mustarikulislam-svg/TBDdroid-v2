@@ -1,6 +1,5 @@
 package com.torrentbd.app.ui
 
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,12 +47,10 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,7 +65,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -375,11 +369,14 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                     )
                     if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
                         val context = LocalContext.current
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
+                        val request = remember(context, resolvedPoster) {
+                            ImageRequest.Builder(context)
                                 .data(resolvedPoster)
                                 .crossfade(true)
-                                .build(),
+                                .build()
+                        }
+                        AsyncImage(
+                            model = request,
                             imageLoader = TbdImages.loader(context),
                             contentDescription = detail.title,
                             contentScale = ContentScale.Crop,
@@ -454,21 +451,21 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = seedersStat ?: "0",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontFamily = MonoFontFamily,
+                                            style = MaterialTheme.typography.titleLarge.tnum(),
+                                            fontFamily = DisplayFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             color = sem.success,
                                         )
                                         Text(
                                             text = " / ",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontFamily = MonoFontFamily,
+                                            style = MaterialTheme.typography.titleLarge.tnum(),
+                                            fontFamily = DisplayFontFamily,
                                             color = scheme.onSurfaceVariant.copy(alpha = 0.55f),
                                         )
                                         Text(
                                             text = leechersStat ?: "0",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontFamily = MonoFontFamily,
+                                            style = MaterialTheme.typography.titleLarge.tnum(),
+                                            fontFamily = DisplayFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             color = scheme.onSurface,
                                         )
@@ -476,8 +473,8 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                                 } else {
                                     Text(
                                         text = "—",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontFamily = MonoFontFamily,
+                                        style = MaterialTheme.typography.titleLarge.tnum(),
+                                        fontFamily = DisplayFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         color = scheme.onSurface,
                                     )
@@ -718,9 +715,9 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                                         )
                                         Text(
                                             text = value,
-                                            style = MaterialTheme.typography.titleLarge,
+                                            style = MaterialTheme.typography.titleLarge.tnum(),
+                                            fontFamily = DisplayFontFamily,
                                             fontWeight = FontWeight.Bold,
-                                            fontFamily = MonoFontFamily,
                                             color = scheme.onSurface,
                                             maxLines = 1,
                                         )
@@ -847,8 +844,7 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                                                 )
                                                 Text(
                                                     text = value,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontFamily = MonoFontFamily,
+                                                    style = MaterialTheme.typography.bodySmall.tnum(),
                                                     color = scheme.onSurface,
                                                     textAlign = TextAlign.End,
                                                     modifier = Modifier.weight(1f),
@@ -910,8 +906,7 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                             Text(
                                 text = "${pagerState.currentPage + 1} / ${detail.screenshots.size}",
                                 color = Color.White,
-                                fontFamily = MonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.tnum(),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
@@ -961,8 +956,7 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                                         }
                                         Text(
                                             text = fileName,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontFamily = MonoFontFamily,
+                                            style = MaterialTheme.typography.bodySmall.tnum(),
                                             color = scheme.onSurface,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
@@ -971,8 +965,7 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                                     Spacer(Modifier.width(12.dp))
                                     Text(
                                         text = pair.second,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontFamily = MonoFontFamily,
+                                        style = MaterialTheme.typography.labelSmall.tnum(),
                                         color = scheme.onSurfaceVariant,
                                         maxLines = 1,
                                     )
@@ -1176,8 +1169,8 @@ private fun DetailStatCell(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.titleLarge,
-            fontFamily = MonoFontFamily,
+            style = MaterialTheme.typography.titleLarge.tnum(),
+            fontFamily = DisplayFontFamily,
             fontWeight = FontWeight.Bold,
             color = valueColor,
             maxLines = 1,
@@ -1254,8 +1247,7 @@ private fun ScreenshotViewer(
                         Text(
                             text = "${pagerState.currentPage + 1} / ${urls.size}",
                             color = Color.White,
-                            fontFamily = MonoFontFamily,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.tnum(),
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
                         IconButton(onClick = { onSave(urls[pagerState.currentPage]) }) {
@@ -1290,8 +1282,11 @@ private fun ScreenshotImage(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
+            val request = remember(context, url) {
+                ImageRequest.Builder(context).data(url).crossfade(true).build()
+            }
             SubcomposeAsyncImage(
-                model = ImageRequest.Builder(context).data(url).crossfade(true).build(),
+                model = request,
                 imageLoader = TbdImages.loader(context),
                 contentDescription = contentDescription,
                 contentScale = contentScale,
@@ -1341,8 +1336,7 @@ private fun ImdbRatingBadge(rating: String, url: String) {
             Spacer(Modifier.width(4.dp))
             Text(
                 text = "IMDb $rating",
-                style = MaterialTheme.typography.labelMedium,
-                fontFamily = MonoFontFamily,
+                style = MaterialTheme.typography.labelMedium.tnum(),
                 fontWeight = FontWeight.Bold,
             )
         }

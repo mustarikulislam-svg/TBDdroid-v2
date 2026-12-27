@@ -120,7 +120,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
         if (!state.homeLoaded && !state.homeLoading) vm.loadHomeTorrents(reset = true)
     }
 
-    LaunchedEffect(state.homeTorrents, dataSaver) {
+    LaunchedEffect(state.homeTorrents, state.homeFilter, dataSaver) {
         if (!dataSaver && state.homeTorrents.isNotEmpty()) {
             vm.hydrateThumbnails(state.homeTorrents, limit = 40)
         }
@@ -388,8 +388,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         Spacer(Modifier.width(10.dp))
                         Text(
                             text = "${activeDot + 1}/${exclusives.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = MonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall.tnum(),
                             fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
@@ -758,11 +757,14 @@ private fun ExclusiveHeroCard(
     ) {
         if (!dataSaver && item.posterUrl.isNotBlank()) {
             val context = LocalContext.current
-            AsyncImage(
-                model = ImageRequest.Builder(context)
+            val request = remember(context, item.posterUrl) {
+                ImageRequest.Builder(context)
                     .data(item.posterUrl)
                     .crossfade(true)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 imageLoader = TbdImages.loader(context),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
@@ -855,8 +857,7 @@ private fun ExclusiveHeroCard(
             ) {
                 Text(
                     text = "${item.seeders} seeders · ${item.leechers} leechers",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = MonoFontFamily,
+                    style = MaterialTheme.typography.labelMedium.tnum(),
                     color = Color.White.copy(alpha = 0.90f),
                 )
                 Row(
@@ -924,9 +925,9 @@ private fun PulseStatCard(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.tnum(),
+                fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.ExtraBold,
-                fontFamily = MonoFontFamily,
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1022,11 +1023,14 @@ fun DiscoverTorrentCard(
                 )
                 if (posterUrl.isNotBlank() && !LocalDataSaver.current) {
                     val context = LocalContext.current
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
+                    val request = remember(context, posterUrl) {
+                        ImageRequest.Builder(context)
                             .data(posterUrl)
                             .crossfade(true)
-                            .build(),
+                            .build()
+                    }
+                    AsyncImage(
+                        model = request,
                         imageLoader = TbdImages.loader(context),
                         contentDescription = torrent.title,
                         contentScale = ContentScale.Crop,
@@ -1098,24 +1102,21 @@ fun DiscoverTorrentCard(
                     ) {
                         Text(
                             text = torrent.size,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = MonoFontFamily,
+                            style = MaterialTheme.typography.labelMedium.tnum(),
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
                         )
                         Text("·", color = scheme.onSurfaceVariant.copy(alpha = 0.5f))
                         Text(
                             text = "${torrent.seeders} S",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = MonoFontFamily,
+                            style = MaterialTheme.typography.labelMedium.tnum(),
                             fontWeight = FontWeight.Medium,
                             color = sem.success,
                             maxLines = 1,
                         )
                         Text(
                             text = "/ ${torrent.leechers} L",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = MonoFontFamily,
+                            style = MaterialTheme.typography.labelMedium.tnum(),
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
                         )
@@ -1198,11 +1199,14 @@ fun DiscoverTorrentListRow(
             )
             if (posterUrl.isNotBlank() && !LocalDataSaver.current) {
                 val context = LocalContext.current
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
+                val request = remember(context, posterUrl) {
+                    ImageRequest.Builder(context)
                         .data(posterUrl)
                         .crossfade(true)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = request,
                     imageLoader = TbdImages.loader(context),
                     contentDescription = torrent.title,
                     contentScale = ContentScale.Crop,
@@ -1254,8 +1258,7 @@ fun DiscoverTorrentListRow(
             )
             Text(
                 text = "${torrent.size} · ${torrent.seeders} seeders · ${torrent.completed} done",
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = MonoFontFamily,
+                style = MaterialTheme.typography.labelSmall.tnum(),
                 fontSize = 11.sp,
                 color = scheme.onSurfaceVariant,
                 maxLines = 1,

@@ -261,8 +261,7 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                             if (heroChips.isNotEmpty()) {
                                 Text(
                                     text = heroChips.joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = MonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall.tnum(),
                                     color = scheme.onPrimaryContainer.copy(alpha = 0.84f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -292,8 +291,8 @@ fun VaultScreen(state: UiState, vm: MainViewModel) {
                                 )
                                 Text(
                                     text = value,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontFamily = MonoFontFamily,
+                                    style = MaterialTheme.typography.titleLarge.tnum(),
+                                    fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = scheme.onPrimaryContainer,
                                     maxLines = 1,
@@ -401,9 +400,9 @@ private fun VaultOverviewSection(
                 )
                 Text(
                     text = if (bonusStat == "—") "—" else "$bonusStat SB",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.tnum(),
+                    fontFamily = DisplayFontFamily,
                     fontWeight = FontWeight.ExtraBold,
-                    fontFamily = MonoFontFamily,
                     color = scheme.onTertiaryContainer,
                 )
                 Text(
@@ -479,9 +478,9 @@ private fun VaultOverviewSection(
                 )
                 Text(
                     text = "$bookmarkCount Saved",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.tnum(),
+                    fontFamily = DisplayFontFamily,
                     fontWeight = FontWeight.ExtraBold,
-                    fontFamily = MonoFontFamily,
                     color = scheme.onSecondaryContainer,
                 )
                 Text(
@@ -566,8 +565,7 @@ private fun VaultSwarmSection(state: UiState, vm: MainViewModel) {
                                 )
                                 Text(
                                     text = "↑ ${row.uploaded} · Ratio ${row.ratio}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = MonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall.tnum(),
                                     color = scheme.onSurfaceVariant,
                                 )
                             }
@@ -613,8 +611,7 @@ private fun VaultSwarmSection(state: UiState, vm: MainViewModel) {
                                 )
                                 Text(
                                     text = "${row.size} · ↓ ${row.downloaded} · ↑ ${row.uploaded}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = MonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall.tnum(),
                                     color = scheme.onSurfaceVariant,
                                 )
                             }
@@ -706,8 +703,7 @@ private fun VaultHnrSection(state: UiState, vm: MainViewModel) {
                                 if (item.data.isNotBlank()) append("Size: ${item.data}")
                                 if (item.zapCost.isNotBlank()) append(" · Zap: ${item.zapCost}")
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = MonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall.tnum(),
                             color = scheme.onSurfaceVariant,
                         )
                         Button(
@@ -747,9 +743,9 @@ private fun VaultSeedbonusSection(bonusStat: String, state: UiState, vm: MainVie
                 Text("Available Balance", style = MaterialTheme.typography.labelMedium)
                 Text(
                     text = if (bonusStat == "—") "Loading…" else "$bonusStat SB",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.tnum(),
+                    fontFamily = DisplayFontFamily,
                     fontWeight = FontWeight.ExtraBold,
-                    fontFamily = MonoFontFamily,
                 )
             }
         }
@@ -791,8 +787,7 @@ private fun VaultSeedbonusSection(bonusStat: String, state: UiState, vm: MainVie
                         ) {
                             Text(
                                 text = item.cost,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontFamily = MonoFontFamily,
+                                style = MaterialTheme.typography.labelLarge.tnum(),
                                 fontWeight = FontWeight.Bold,
                                 color = scheme.tertiary,
                             )
@@ -933,11 +928,14 @@ private fun VaultLibrarySection(state: UiState, vm: MainViewModel) {
                                 )
                                 if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
                                     val context = LocalContext.current
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(context)
+                                    val request = remember(context, resolvedPoster) {
+                                        ImageRequest.Builder(context)
                                             .data(resolvedPoster)
                                             .crossfade(true)
-                                            .build(),
+                                            .build()
+                                    }
+                                    AsyncImage(
+                                        model = request,
                                         imageLoader = TbdImages.loader(context),
                                         contentDescription = t.title,
                                         contentScale = ContentScale.Crop,
@@ -962,8 +960,7 @@ private fun VaultLibrarySection(state: UiState, vm: MainViewModel) {
                                         t.size.takeIf { it.isNotBlank() },
                                         "${t.seeders} S",
                                     ).joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = MonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall.tnum(),
                                     color = scheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1322,8 +1319,7 @@ private fun VaultGuideSection(
                                     if (meta.isNotEmpty()) {
                                         Text(
                                             text = meta.joinToString(" · "),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontFamily = MonoFontFamily,
+                                            style = MaterialTheme.typography.labelSmall.tnum(),
                                             color = scheme.primary,
                                         )
                                     }

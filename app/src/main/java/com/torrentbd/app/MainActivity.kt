@@ -23,26 +23,20 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,8 +72,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Lock
@@ -87,21 +79,15 @@ import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Button
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -120,25 +106,20 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.torrentbd.app.ui.ActivityOverviewScreen
 import com.torrentbd.app.ui.BonusBreakdownScreen
 import com.torrentbd.app.ui.BonusHistoryScreen
 import com.torrentbd.app.ui.BookmarksScreen
@@ -146,10 +127,8 @@ import com.torrentbd.app.ui.BrowseScreen
 import com.torrentbd.app.ui.DownloadHistoryScreen
 import com.torrentbd.app.ui.ForumBoardScreen
 import com.torrentbd.app.ui.ForumTopicScreen
-import com.torrentbd.app.ui.ForumsScreen
 import com.torrentbd.app.ui.FeaturedScreen
 import com.torrentbd.app.ui.FilmographyScreen
-import com.torrentbd.app.ui.HnrScreen
 import com.torrentbd.app.ui.LoadingScreen
 import com.torrentbd.app.ui.LocalDataSaver
 import com.torrentbd.app.ui.LoginScreen
@@ -159,7 +138,6 @@ import com.torrentbd.app.ui.MyDownloadsScreen
 import com.torrentbd.app.ui.NotificationsScreen
 import com.torrentbd.app.ui.NoticeBanner
 import com.torrentbd.app.ui.ExpressivePullToRefresh
-import com.torrentbd.app.ui.ProfileAvatar
 import com.torrentbd.app.ui.ScrollToTopHost
 import com.torrentbd.app.ui.ProfileScreen
 import com.torrentbd.app.ui.ReferenceArticleScreen
@@ -167,7 +145,6 @@ import com.torrentbd.app.ui.ReferenceScreen
 import com.torrentbd.app.ui.RequestDetailScreen
 import com.torrentbd.app.ui.RequestsScreen
 import com.torrentbd.app.ui.ReseedScreen
-import com.torrentbd.app.ui.SeedbonusScreen
 import com.torrentbd.app.ui.SettingsScreen
 import com.torrentbd.app.ui.TbdHeroShape
 import com.torrentbd.app.ui.TbdMotion
@@ -175,15 +152,12 @@ import com.torrentbd.app.ui.TbdPillShape
 import com.torrentbd.app.ui.TbdTheme
 import com.torrentbd.app.ui.TeamsScreen
 import com.torrentbd.app.ui.TorrentDetailScreen
-import com.torrentbd.app.ui.InlineUpdateProgressCard
 import com.torrentbd.app.ui.TbdFlowMark
 import com.torrentbd.app.ui.CommunityScreen
 import com.torrentbd.app.ui.DiscoverScreen
 import com.torrentbd.app.ui.VaultScreen
-import com.torrentbd.app.ui.UpdateNotice
 import com.torrentbd.app.ui.UserClassesScreen
 import com.torrentbd.app.ui.WatchlistsScreen
-import com.torrentbd.app.ui.bouncyClickable
 import com.torrentbd.app.ui.confirmHaptic
 import com.torrentbd.app.ui.detentHaptic
 import com.torrentbd.app.ui.rememberReducedMotion
@@ -529,14 +503,6 @@ private fun AppRoot(vm: MainViewModel, incomingIntent: Intent?) {
             saveableStates = saveableStates,
         )
     }
-
-    state.updateInfo?.let { release ->
-        UpdateNotice(
-            release = release,
-            onInstall = vm::startUpdateInstall,
-            onDismiss = vm::dismissUpdate,
-        )
-    }
 }
 
 /** Gates the signed-in UI only; the login WebView is never covered by this screen. */
@@ -862,26 +828,6 @@ private fun SignedInApp(
                         )
                     }
                 }
-            }
-
-            // Compact inline M3 Expressive update banner when downloading outside Settings.
-            val onSettingsTab = route is Route.Tab && route.index == 4
-            if (state.updateInstall.active && !onSettingsTab) {
-                InlineUpdateProgressCard(
-                    state = state.updateInstall,
-                    onRetry = vm::retryUpdateInstall,
-                    onGrantPermission = vm::openInstallPermissionSettings,
-                    onInstallApk = vm::installDownloadedApk,
-                    onClose = vm::dismissUpdateInstaller,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            bottom = if (route is Route.Tab && !state.hideBottomBar) 80.dp else 16.dp,
-                        ),
-                )
             }
 
             // Floating over the layer body instead of taking layout space, so showing or

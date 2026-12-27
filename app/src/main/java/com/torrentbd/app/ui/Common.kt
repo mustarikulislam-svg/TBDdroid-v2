@@ -4,12 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
@@ -31,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircleOutline
@@ -91,8 +88,11 @@ fun PosterImage(
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         if (url.isNotBlank() && !LocalDataSaver.current) {
             val context = LocalContext.current
+            val request = remember(context, url) {
+                ImageRequest.Builder(context).data(url).crossfade(true).build()
+            }
             AsyncImage(
-                model = ImageRequest.Builder(context).data(url).crossfade(true).build(),
+                model = request,
                 imageLoader = TbdImages.loader(context),
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,

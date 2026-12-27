@@ -8,6 +8,8 @@ import android.provider.MediaStore
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import coil.ImageLoader
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -20,6 +22,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -224,10 +227,28 @@ class TbdSession(context: Context) {
         }
     }
 
-    /** Lightweight detail-page fetch to resolve a torrent's img.pposter URL for Discover thumbnails. */
+    /** Detail-page poster resolver with OfflineCache and ajloaddescr.php description fallback. */
     suspend fun fetchTorrentPoster(id: String): String {
-        val html = getHtml(Tbd.torrentDetailUrl(id))
-        return TbdParser.parseTorrentPoster(html)
+        val cachedPoster = runCatching {
+            val raw = OfflineCache.get(appContext, "torrent:$id") ?: return@runCatching ""
+            val json = org.json.JSONObject(raw)
+            TbdParser.parseTorrentPoster(json.optString("html"), json.optString("description"))
+        }.getOrDefault("")
+        if (cachedPoster.isNotBlank()) return cachedPoster
+
+        val pageUrl = Tbd.torrentDetailUrl(id)
+        val html = getHtml(pageUrl)
+        val direct = TbdParser.parseTorrentPoster(html)
+        if (direct.isNotBlank()) return direct
+
+        val description = runCatching {
+            postForm(Tbd.AJAX_DESCRIPTION, listOf("i" to id), pageUrl)
+        }.getOrDefault("")
+        return if (description.isNotBlank()) {
+            TbdParser.parseTorrentPoster(html, description)
+        } else {
+            ""
+        }
     }
 
     suspend fun exclusives(): List<Exclusive> {
@@ -814,6 +835,19 @@ object TbdImages {
                 .build()
             val created = ImageLoader.Builder(appCtx)
                 .callFactory(imageClient)
+                .memoryCache {
+                    MemoryCache.Builder(appCtx)
+                        .maxSizePercent(0.25)
+                        .build()
+                }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(File(appCtx.cacheDir, "image_cache"))
+                        .maxSizeBytes(64L * 1024L * 1024L)
+                        .build()
+                }
+                .respectCacheHeaders(false)
+                .allowHardware(true)
                 .crossfade(true)
                 .build()
             cached = created

@@ -37,10 +37,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -61,7 +59,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -215,8 +212,7 @@ fun TorrentActionsCard(detail: TorrentDetail, state: UiState, vm: MainViewModel)
                         )
                         Text(
                             text = "$shown / 100",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontFamily = MonoFontFamily,
+                            style = MaterialTheme.typography.labelLarge.tnum(),
                             fontWeight = FontWeight.Bold,
                             color = scheme.primary,
                         )

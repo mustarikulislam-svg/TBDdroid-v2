@@ -5,7 +5,6 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -26,7 +25,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -41,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -246,6 +243,7 @@ internal fun ExpressiveMorph(color: Color, modifier: Modifier) {
 
 @Composable
 internal fun LoadingMorph(modifier: Modifier, color: Color, rotation: Float, shapePhase: Float) {
+    val path = remember { Path() }
     Canvas(modifier) {
         val radius = size.minDimension / 2f
         val samples = 96
@@ -254,7 +252,7 @@ internal fun LoadingMorph(modifier: Modifier, color: Color, rotation: Float, sha
         val rawT = shapePhase - shapePhase.toInt()
         val t = FastOutSlowInEasing.transform(rawT.coerceIn(0f, 1f))
         val spin = Math.toRadians(rotation.toDouble())
-        val path = Path()
+        path.reset()
         for (i in 0 until samples) {
             val theta = (i.toDouble() / samples) * (2.0 * Math.PI)
             val r0 = morphShapeRadius(theta, stage)
