@@ -889,6 +889,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadHomeTorrents(reset: Boolean = true, keepContent: Boolean = false) {
         if (!reset && (state.homeLoading || !state.homeHasNext)) return
+        val filter = state.homeFilter
         if (reset) {
             homeJob?.cancel()
             posterHydrateJob?.cancel()
@@ -901,7 +902,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val token = homeToken
         val page = if (reset) 1 else state.homePage + 1
-        val filter = state.homeFilter
         val categories = state.homeCategories
         val query = state.homeQuery
         val freeleech = state.homeFreeleech
