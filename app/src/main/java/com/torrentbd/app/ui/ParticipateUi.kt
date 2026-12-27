@@ -189,7 +189,7 @@ fun bbQuoteBlock(post: ForumPost): String {
     return "[fquote=$author#fpid=${post.id}]$body[/fquote]\n"
 }
 
-/** Compact icon-only BBCode toolbar shared by the torrent comment and forum reply composers. */
+/** Material 3 Expressive floating horizontal toolbar for BBCode formatting. */
 @Composable
 fun BbCodeToolbar(
     onWrap: (open: String, close: String, hint: String) -> Unit,
@@ -198,30 +198,38 @@ fun BbCodeToolbar(
 ) {
     val scheme = MaterialTheme.colorScheme
     val view = LocalView.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        shape = TbdPillShape,
+        color = scheme.surfaceContainerHigh,
+        tonalElevation = 2.dp,
+        shadowElevation = 3.dp,
+        modifier = modifier,
     ) {
-        BB_ACTIONS.forEach { action ->
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = enabled) {
-                        view.tickHaptic()
-                        onWrap(action.open, action.close, action.hint)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = action.icon,
-                    contentDescription = action.label,
-                    tint = if (enabled) scheme.onSurfaceVariant else scheme.onSurfaceVariant.copy(alpha = 0.42f),
-                    modifier = Modifier.size(20.dp),
-                )
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BB_ACTIONS.forEach { action ->
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = enabled) {
+                            view.tickHaptic()
+                            onWrap(action.open, action.close, action.hint)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = action.icon,
+                        contentDescription = action.label,
+                        tint = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.42f),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
     }

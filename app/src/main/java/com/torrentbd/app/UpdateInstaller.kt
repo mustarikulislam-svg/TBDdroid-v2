@@ -77,7 +77,7 @@ object UpdateInstaller {
         manager.createNotificationChannel(channel)
     }
 
-    private fun notifyProgress(context: Context, title: String, percent: Int?) {
+    private fun notifyProgress(context: Context, title: String, percent: Int?, bytesRead: Long = 0L) {
         if (!canNotify(context)) return
         runCatching {
             ensureChannel(context)
@@ -88,11 +88,14 @@ object UpdateInstaller {
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
             if (percent != null) {
-                builder.setProgress(100, percent.coerceIn(0, 100), false)
-                    .setContentText("$percent%")
+                val clamped = percent.coerceIn(0, 100)
+                builder.setProgress(100, clamped, false)
+                    .setContentText("$clamped%")
+            } else if (bytesRead > 0L) {
+                val mb = bytesRead / (1024f * 1024f)
+                builder.setContentText(String.format("%.1f MB downloaded", mb))
             } else {
-                builder.setProgress(100, 0, true)
-                    .setContentText("Downloading…")
+                builder.setContentText("Connecting…")
             }
             manager.notify(NOTIF_ID, builder.build())
         }
@@ -148,7 +151,7 @@ object UpdateInstaller {
                             if (now - lastEmit >= 120L || (total > 0 && readTotal >= total)) {
                                 lastEmit = now
                                 val pct = if (total > 0L) ((readTotal * 100L) / total).toInt() else null
-                                notifyProgress(context, label, pct)
+                                notifyProgress(context, label, pct, readTotal)
                                 onProgress(readTotal, total)
                             }
                         }

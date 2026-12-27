@@ -62,7 +62,6 @@ import com.torrentbd.app.MediaTorrent
 import com.torrentbd.app.Tbd
 import com.torrentbd.app.Tbd.MediaFilter
 import com.torrentbd.app.UiState
-import com.torrentbd.app.Watchlist
 import kotlin.math.roundToInt
 
 // ---------------------------------------------------------------- shared cards

@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.absoluteValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -312,31 +313,46 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(end = if (exclusives.size > 1) 20.dp else 0.dp),
                         pageSpacing = 12.dp,
                     ) { page ->
                         val item = exclusives[page]
-                        ExclusiveHeroCard(
-                            item = item,
-                            dataSaver = dataSaver,
-                            onOpen = {
-                                view.detentHaptic()
-                                vm.openTorrent(item.id)
-                            },
-                            onPrev = {
-                                scope.launch {
-                                    view.tickHaptic()
-                                    val prev = (page - 1 + exclusives.size) % exclusives.size
-                                    pagerState.animateScrollToPage(prev)
-                                }
-                            },
-                            onNext = {
-                                scope.launch {
-                                    view.tickHaptic()
-                                    val next = (page + 1) % exclusives.size
-                                    pagerState.animateScrollToPage(next)
-                                }
-                            },
-                        )
+                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                            .absoluteValue
+                            .coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    val s = 1f - (pageOffset * 0.06f)
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = 1f - (pageOffset * 0.22f)
+                                },
+                        ) {
+                            ExclusiveHeroCard(
+                                item = item,
+                                dataSaver = dataSaver,
+                                onOpen = {
+                                    view.detentHaptic()
+                                    vm.openTorrent(item.id)
+                                },
+                                onPrev = {
+                                    scope.launch {
+                                        view.tickHaptic()
+                                        val prev = (page - 1 + exclusives.size) % exclusives.size
+                                        pagerState.animateScrollToPage(prev)
+                                    }
+                                },
+                                onNext = {
+                                    scope.launch {
+                                        view.tickHaptic()
+                                        val next = (page + 1) % exclusives.size
+                                        pagerState.animateScrollToPage(next)
+                                    }
+                                },
+                            )
+                        }
                     }
 
                     // Exact 1:1 morphing pill-dot carousel indicator matching all available exclusives

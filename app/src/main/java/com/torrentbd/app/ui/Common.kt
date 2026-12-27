@@ -42,7 +42,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +76,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** True while the user has chosen "Data saver": posters and avatars are left unloaded. */
 val LocalDataSaver = staticCompositionLocalOf { false }
+
+/** Animated dismiss hook provided by the modal torrent sheet host. */
+val LocalDismissTorrent = staticCompositionLocalOf<(() -> Unit)?>(defaultFactory = { null })
 
 /** A poster with a tonally matched box underneath, so the layout stays stable while loading. */
 @Composable
@@ -360,40 +362,60 @@ fun NoticeBanner(
         Surface(
             color = container,
             contentColor = content,
-            shape = RoundedCornerShape(24.dp),
-            tonalElevation = 3.dp,
-            shadowElevation = 6.dp,
+            shape = RoundedCornerShape(28.dp),
+            tonalElevation = 4.dp,
+            shadowElevation = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 14.dp),
         ) {
             Row(
-                modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircleOutline,
-                    contentDescription = null,
-                    tint = content,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(content.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircleOutline,
+                        contentDescription = null,
+                        tint = content,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = message,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     color = content,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
-                TextButton(
-                    onClick = {
-                        view.tickHaptic()
-                        onDismiss()
-                    },
+                Spacer(Modifier.width(6.dp))
+                Surface(
+                    shape = TbdPillShape,
+                    color = content.copy(alpha = 0.12f),
+                    contentColor = content,
+                    modifier = Modifier
+                        .clip(TbdPillShape)
+                        .clickable {
+                            view.tickHaptic()
+                            onDismiss()
+                        },
                 ) {
-                    Text("OK", fontWeight = FontWeight.Bold, color = content)
+                    Text(
+                        text = "OK",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = content,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
                 }
             }
         }

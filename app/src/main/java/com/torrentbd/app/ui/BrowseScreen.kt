@@ -1,6 +1,8 @@
 package com.torrentbd.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -62,8 +64,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -92,7 +96,9 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
     val uri = LocalUriHandler.current
     val reduced = rememberReducedMotion()
     val view = LocalView.current
+    val focusManager = LocalFocusManager.current
     var showFilters by remember { mutableStateOf(false) }
+    var searchFocused by remember { mutableStateOf(false) }
     var torrentGridMode by remember { mutableStateOf(true) }
     val listState = rememberScrollToTopListState()
     val activeChips = activeFilterChips(state.searchFilters, scope)
@@ -192,8 +198,24 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        // 2. Giant 56dp Pill Search Bar + Filter Toggle Button
+        // 2. Expressive Expandable 56dp Search Bar + Filter Toggle Button
         item("searchBar") {
+            val barCorner by animateDpAsState(
+                targetValue = if (searchFocused) 22.dp else 28.dp,
+                animationSpec = if (reduced) snap() else TbdMotion.expressiveSpatialFast(),
+                label = "searchCorner",
+            )
+            val barBg by animateColorAsState(
+                targetValue = if (searchFocused) scheme.surfaceContainerHigh else scheme.surfaceContainer,
+                animationSpec = if (reduced) snap() else TbdMotion.effects(),
+                label = "searchBg",
+            )
+            val barBorder by animateColorAsState(
+                targetValue = if (searchFocused) scheme.primary.copy(alpha = 0.55f) else Color.Transparent,
+                animationSpec = if (reduced) snap() else TbdMotion.effects(),
+                label = "searchBorder",
+            )
+            val barShape = RoundedCornerShape(barCorner)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -203,11 +225,12 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                     modifier = Modifier
                         .weight(1f)
                         .height(56.dp)
-                        .clip(TbdPillShape)
-                        .background(scheme.surfaceContainer)
-                        .padding(horizontal = 18.dp),
+                        .clip(barShape)
+                        .background(barBg)
+                        .border(1.5.dp, barBorder, barShape)
+                        .padding(start = 18.dp, end = if (state.query.isNotEmpty() || searchFocused) 10.dp else 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Search,
@@ -240,10 +263,13 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                             keyboardActions = KeyboardActions(
                                 onSearch = {
                                     view.confirmHaptic()
+                                    focusManager.clearFocus()
                                     vm.search(reset = true)
                                 },
                             ),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { searchFocused = it.isFocused },
                         )
                     }
                     if (state.busy) {
@@ -253,7 +279,7 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(CircleShape)
-                                .background(scheme.surfaceContainerHigh)
+                                .background(scheme.surfaceContainerHighest)
                                 .clickable {
                                     view.tickHaptic()
                                     vm.setQuery("")
@@ -266,6 +292,30 @@ fun BrowseScreen(state: UiState, vm: MainViewModel) {
                                 tint = scheme.onSurface,
                                 modifier = Modifier.size(16.dp),
                             )
+                        }
+                        Surface(
+                            shape = TbdPillShape,
+                            color = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(TbdPillShape)
+                                .clickable {
+                                    view.confirmHaptic()
+                                    focusManager.clearFocus()
+                                    vm.search(reset = true)
+                                },
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "Go",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }

@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -665,7 +666,7 @@ fun NotificationsScreen(state: UiState, vm: MainViewModel) {
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 itemsIndexed(
                     state.notifications,
@@ -673,6 +674,7 @@ fun NotificationsScreen(state: UiState, vm: MainViewModel) {
                 ) { index, item ->
                     NotificationCard(
                         item = item,
+                        shape = segmentedCardShape(index, state.notifications.size, outer = 24.dp, inner = 6.dp),
                         modifier = Modifier.staggeredAppear(index),
                         onClick = {
                             if (item.unread && item.id.isNotBlank()) {
@@ -706,12 +708,13 @@ fun NotificationsScreen(state: UiState, vm: MainViewModel) {
 @Composable
 private fun NotificationCard(
     item: NotificationItem,
+    shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+        shape = shape,
         color = if (item.unread) scheme.primaryContainer.copy(alpha = 0.50f) else scheme.surfaceContainer,
         modifier = modifier
             .fillMaxWidth()
@@ -1922,7 +1925,7 @@ fun MyDownloadsScreen(state: UiState, vm: MainViewModel) {
         state = rememberScrollToTopListState(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item(key = "downloads-head") {
             Column {
@@ -1944,6 +1947,7 @@ fun MyDownloadsScreen(state: UiState, vm: MainViewModel) {
         itemsIndexed(items, key = { _, entry -> "mydl-${entry.id}-${entry.savedAt}" }) { index, entry ->
             LocalDownloadCard(
                 entry = entry,
+                shape = segmentedCardShape(index, items.size, outer = 24.dp, inner = 6.dp),
                 onOpenWith = { AppDownloads.openWith(context, entry) },
                 onShare = { AppDownloads.share(context, entry) },
                 onDetail = { vm.openLocalDownloadDetail(entry.id) },
@@ -1958,13 +1962,14 @@ fun MyDownloadsScreen(state: UiState, vm: MainViewModel) {
 @Composable
 private fun LocalDownloadCard(
     entry: LocalDownload,
+    shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
     onOpenWith: () -> Unit,
     onShare: () -> Unit,
     onDetail: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier.fillMaxWidth()) {
+    Card(modifier = modifier.fillMaxWidth(), shape = shape) {
         Column(Modifier.padding(12.dp)) {
             Text(
                 text = entry.title,

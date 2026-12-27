@@ -1,13 +1,24 @@
 package com.torrentbd.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +31,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -35,12 +48,13 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -57,17 +71,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -109,6 +128,7 @@ import com.torrentbd.app.UiState
 fun TorrentDetailScreen(detail: TorrentDetail?, state: UiState, vm: MainViewModel) {
     val scheme = MaterialTheme.colorScheme
     val view = LocalView.current
+    val dismissTorrent = LocalDismissTorrent.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -145,7 +165,7 @@ fun TorrentDetailScreen(detail: TorrentDetail?, state: UiState, vm: MainViewMode
                             .background(scheme.surfaceContainerHigh)
                             .clickable {
                                 view.tickHaptic()
-                                vm.closeTorrent()
+                                dismissTorrent?.invoke() ?: vm.closeTorrent()
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -174,7 +194,7 @@ fun TorrentDetailScreen(detail: TorrentDetail?, state: UiState, vm: MainViewMode
                             .background(scheme.surfaceContainerHigh)
                             .clickable {
                                 view.tickHaptic()
-                                vm.closeTorrent()
+                                dismissTorrent?.invoke() ?: vm.closeTorrent()
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -214,12 +234,14 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
     val clipboard = LocalClipboardManager.current
     val uri = LocalUriHandler.current
     val view = LocalView.current
+    val dismissTorrent = LocalDismissTorrent.current
     val downloading = state.busy && state.downloadingId == detail.downloadId
     val rawSections: List<DetailSection> = detail.sections.ifEmpty {
         if (detail.info.isEmpty()) emptyList()
         else listOf(DetailSection("Details", detail.info))
     }
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
+    var posterViewerOpen by remember(detail.id) { mutableStateOf(false) }
     var visibleComments by remember(detail.id) { mutableStateOf(6) }
     var dlMenuOpen by remember(detail.id) { mutableStateOf(false) }
     var expandedMediaTitle by remember(detail.id) {
@@ -324,7 +346,7 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                 .background(scheme.surfaceContainerHigh)
                 .clickable {
                     view.tickHaptic()
-                    vm.closeTorrent()
+                    dismissTorrent?.invoke() ?: vm.closeTorrent()
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -360,7 +382,11 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(scheme.surfaceContainer),
+                        .background(scheme.surfaceContainer)
+                        .clickable(enabled = resolvedPoster.isNotBlank()) {
+                            view.detentHaptic()
+                            posterViewerOpen = true
+                        },
                 ) {
                     ExpressiveCategoryPoster(
                         category = categoryStat.orEmpty(),
@@ -382,6 +408,33 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
+                    }
+                    if (resolvedPoster.isNotBlank()) {
+                        Surface(
+                            shape = TbdPillShape,
+                            color = Color.Black.copy(alpha = 0.52f),
+                            contentColor = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Fullscreen,
+                                    contentDescription = "View full thumbnail",
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = "View",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                     }
                     if (detail.freeleech) {
                         Surface(
@@ -420,6 +473,21 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                             OfflineChip()
                         }
                     }
+                }
+                if (posterViewerOpen && resolvedPoster.isNotBlank()) {
+                    TorrentPosterLightbox(
+                        url = resolvedPoster,
+                        title = detail.title,
+                        subtitle = listOfNotNull(categoryStat, addedStat).joinToString(" · "),
+                        onDismiss = { posterViewerOpen = false },
+                        onSave = { vm.saveImage(resolvedPoster) },
+                        onCopyUrl = {
+                            clipboard.setText(AnnotatedString(resolvedPoster))
+                        },
+                        onOpenExternal = {
+                            runCatching { uri.openUri(resolvedPoster) }
+                        },
+                    )
                 }
 
                 // 2. Rounded-[26dp] Stats & Split Download Card (exact match to preview)
@@ -549,22 +617,51 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                             )
                         }
 
-                        // Large Rounded-Pill Split Download Button (exact match to preview screenshot)
+                        // Material 3 Expressive Split Download Button (morphing corners + rotating chevron)
+                        val dlInteraction = remember { MutableInteractionSource() }
+                        val dlOuterCorner = rememberPressCorner(dlInteraction, resting = 26.dp, pressed = 14.dp)
+                        val splitReduced = rememberReducedMotion()
+                        val chevronRotation by animateFloatAsState(
+                            targetValue = if (dlMenuOpen) 180f else 0f,
+                            animationSpec = if (splitReduced) snap() else TbdMotion.expressiveSpatialFast(),
+                            label = "splitChevron",
+                        )
+                        val trailCorner by animateDpAsState(
+                            targetValue = if (dlMenuOpen) 25.dp else 6.dp,
+                            animationSpec = if (splitReduced) snap() else TbdMotion.expressiveSpatialFast(),
+                            label = "splitTrailCorner",
+                        )
+                        val trailShape = RoundedCornerShape(
+                            topStart = trailCorner,
+                            bottomStart = trailCorner,
+                            topEnd = 26.dp,
+                            bottomEnd = 26.dp,
+                        )
+                        val leadShape = RoundedCornerShape(
+                            topStart = dlOuterCorner,
+                            bottomStart = dlOuterCorner,
+                            topEnd = 6.dp,
+                            bottomEnd = 6.dp,
+                        )
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 4.dp, bottomEnd = 4.dp),
+                                    shape = leadShape,
                                     color = scheme.primaryContainer,
                                     contentColor = scheme.onPrimaryContainer,
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(50.dp)
-                                        .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 4.dp, bottomEnd = 4.dp))
-                                        .clickable(enabled = !state.busy) {
+                                        .clip(leadShape)
+                                        .clickable(
+                                            interactionSource = dlInteraction,
+                                            indication = androidx.compose.foundation.LocalIndication.current,
+                                            enabled = !state.busy,
+                                        ) {
                                             view.confirmHaptic()
                                             vm.download(detail.downloadId, detail.title)
                                         },
@@ -596,23 +693,24 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                                     }
                                 }
                                 Surface(
-                                    shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 28.dp, bottomEnd = 28.dp),
-                                    color = scheme.primaryContainer,
-                                    contentColor = scheme.onPrimaryContainer,
+                                    shape = trailShape,
+                                    color = if (dlMenuOpen) scheme.primary else scheme.primaryContainer,
+                                    contentColor = if (dlMenuOpen) scheme.onPrimary else scheme.onPrimaryContainer,
                                     modifier = Modifier
                                         .size(width = 52.dp, height = 50.dp)
-                                        .clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 28.dp, bottomEnd = 28.dp))
+                                        .clip(trailShape)
                                         .clickable {
-                                            view.tickHaptic()
-                                            dlMenuOpen = true
+                                            view.detentHaptic()
+                                            dlMenuOpen = !dlMenuOpen
                                         },
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Outlined.KeyboardArrowDown,
                                             contentDescription = "More download options",
-                                            tint = scheme.onPrimaryContainer,
-                                            modifier = Modifier.size(22.dp),
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .rotate(chevronRotation),
                                         )
                                     }
                                 }
@@ -1437,4 +1535,329 @@ private fun dedupeListValue(key: String, raw: String): String {
         }
     }
     return seen.joinToString(", ")
+}
+
+/**
+ * Gallery-grade full-screen thumbnail viewer for torrent posters:
+ *  - Atmospheric blurred backdrop matching the poster palette
+ *  - Pinch-to-zoom (1x–4x), pan, double-tap zoom toggle, drag-down-to-dismiss when unzoomed
+ *  - Single tap toggles floating top & bottom toolbars
+ *  - Quick Save, Copy URL, Fit/Fill mode toggle, and Open in browser actions
+ */
+@Composable
+private fun TorrentPosterLightbox(
+    url: String,
+    title: String,
+    subtitle: String,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+    onCopyUrl: () -> Unit,
+    onOpenExternal: () -> Unit,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val reduced = rememberReducedMotion()
+
+    var showChrome by remember { mutableStateOf(true) }
+    var fillMode by remember { mutableStateOf(false) }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var isDragging by remember { mutableStateOf(false) }
+    val dismissOffsetY = remember { Animatable(0f) }
+
+    val imageRequest = remember(context, url) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .crossfade(true)
+            .build()
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        val dismissFrac = (dismissOffsetY.value / 560f).coerceIn(0f, 1f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.94f * (1f - dismissFrac * 0.55f))),
+        ) {
+            // Subtle blurred atmospheric backdrop behind the sharp poster
+            AsyncImage(
+                model = imageRequest,
+                imageLoader = TbdImages.loader(context),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = 0.32f * (1f - dismissFrac) }
+                    .then(
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            Modifier.blur(32.dp)
+                        } else Modifier,
+                    ),
+            )
+
+            // Interactive zoomable / dismissable poster canvas
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            isDragging = true
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                            } while (event.changes.any { it.pressed })
+                            isDragging = false
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { showChrome = !showChrome },
+                            onDoubleTap = {
+                                view.detentHaptic()
+                                if (scale > 1.25f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 2.5f
+                                    showChrome = false
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val newScale = (scale * zoom).coerceIn(1f, 4f)
+                            if (newScale > 1.02f) {
+                                scale = newScale
+                                val maxPanX = (size.width * (newScale - 1f)) * 0.5f
+                                val maxPanY = (size.height * (newScale - 1f)) * 0.5f
+                                offset = Offset(
+                                    x = (offset.x + pan.x).coerceIn(-maxPanX, maxPanX),
+                                    y = (offset.y + pan.y).coerceIn(-maxPanY, maxPanY),
+                                )
+                            } else {
+                                scale = 1f
+                                offset = Offset.Zero
+                                if (pan.y > 0f || dismissOffsetY.value > 0f) {
+                                    scope.launch {
+                                        dismissOffsetY.snapTo((dismissOffsetY.value + pan.y).coerceAtLeast(0f))
+                                    }
+                                }
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                SubcomposeAsyncImage(
+                    model = imageRequest,
+                    imageLoader = TbdImages.loader(context),
+                    contentDescription = title,
+                    contentScale = if (fillMode) ContentScale.Crop else ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = offset.x
+                            translationY = offset.y + dismissOffsetY.value
+                            val s = scale * (1f - dismissFrac * 0.12f)
+                            scaleX = s
+                            scaleY = s
+                        },
+                ) {
+                    when (painter.state) {
+                        is AsyncImagePainter.State.Loading -> ExpressiveLoader(size = 44.dp, color = Color.White)
+                        is AsyncImagePainter.State.Error -> Text(
+                            text = "Could not load thumbnail",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                        else -> SubcomposeAsyncImageContent()
+                    }
+                }
+            }
+
+            // Spring back or dismiss smoothly once the user lifts their finger
+            LaunchedEffect(isDragging) {
+                if (!isDragging && dismissOffsetY.value > 0f) {
+                    if (dismissOffsetY.value > 260f) {
+                        view.tickHaptic()
+                        onDismiss()
+                    } else {
+                        dismissOffsetY.animateTo(
+                            targetValue = 0f,
+                            animationSpec = if (reduced) snap() else TbdMotion.expressiveSpatial(
+                                dampingRatio = 0.78f,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            // Floating Top Bar (auto-hides on single tap)
+            AnimatedVisibility(
+                visible = showChrome,
+                enter = if (reduced) fadeIn() else fadeIn(),
+                exit = if (reduced) fadeOut() else fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.Black.copy(alpha = 0.56f),
+                        contentColor = Color.White,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.56f),
+                        contentColor = Color.White,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                view.tickHaptic()
+                                onDismiss()
+                            },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Close thumbnail viewer",
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Floating Bottom Expressive Pill Toolbar
+            AnimatedVisibility(
+                visible = showChrome,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 22.dp, start = 16.dp, end = 16.dp),
+            ) {
+                Surface(
+                    shape = TbdPillShape,
+                    color = Color(0xFF171A21).copy(alpha = 0.88f),
+                    contentColor = Color.White,
+                    shadowElevation = 10.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        LightboxToolbarButton(
+                            icon = Icons.Outlined.SaveAlt,
+                            label = "Save",
+                            onClick = {
+                                view.confirmHaptic()
+                                onSave()
+                            },
+                        )
+                        LightboxToolbarButton(
+                            icon = Icons.Outlined.ContentCopy,
+                            label = "Copy",
+                            onClick = {
+                                view.tickHaptic()
+                                onCopyUrl()
+                            },
+                        )
+                        LightboxToolbarButton(
+                            icon = if (fillMode) Icons.Outlined.FitScreen else Icons.Outlined.Fullscreen,
+                            label = if (fillMode) "Fit" else "Fill",
+                            onClick = {
+                                view.toggleHaptic()
+                                fillMode = !fillMode
+                                scale = 1f
+                                offset = Offset.Zero
+                            },
+                        )
+                        LightboxToolbarButton(
+                            icon = Icons.Outlined.OpenInNew,
+                            label = "Open",
+                            onClick = {
+                                view.tickHaptic()
+                                onOpenExternal()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LightboxToolbarButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(TbdPillShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
 }

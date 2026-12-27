@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.Card
@@ -171,10 +170,11 @@ private fun MemberProfileContent(profile: UserProfile) {
 @Composable
 fun ProfileAvatar(url: String, size: Int, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val organicShape = remember { OrganicClipShape(OrganicShape.COOKIE_7) }
     Box(
         modifier = modifier
             .size(size.dp)
-            .clip(CircleShape)
+            .clip(organicShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {

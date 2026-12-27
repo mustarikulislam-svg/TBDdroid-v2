@@ -625,48 +625,101 @@ class TbdSession(context: Context) {
         return TbdParser.parseTrackerStatus(html)
     }
 
-    /** Latest GitHub release of the app itself; null when offline or nothing is published. */
+    /**
+     * Checks for the latest signed release without hitting the rate-limited GitHub REST API.
+     * Order:
+     *   1. GitHub Releases CDN asset (releases/latest/download/update.json)
+     *   2. Raw repo manifest (raw.githubusercontent.com/.../update.json)
+     *   3. GitHub Releases Atom feed (releases.atom)
+     */
     suspend fun latestRelease(): UpdateInfo? = withContext(Dispatchers.IO) {
+        fetchUpdateManifest(Tbd.GITHUB_UPDATE_JSON)?.let { return@withContext it }
+        fetchUpdateManifest(Tbd.GITHUB_UPDATE_RAW)?.let { return@withContext it }
+        fetchUpdateAtom(Tbd.GITHUB_RELEASES_ATOM)
+    }
+
+    private fun fetchUpdateManifest(url: String): UpdateInfo? = runCatching {
         val request = Request.Builder()
-            .url(Tbd.GITHUB_LATEST)
-            .header("Accept", "application/vnd.github+json")
+            .url(url)
+            .header("Accept", "application/json,text/plain,*/*")
+            .header("Cache-Control", "no-cache")
             .build()
-        runCatching {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                val body = response.body?.string().orEmpty()
-                val json = org.json.JSONObject(body)
-                val tag = json.optString("tag_name").trim().removePrefix("v").removePrefix("V")
-                if (tag.isEmpty()) return@use null
-                val assets = json.optJSONArray("assets")
-                var apkUrl = ""
-                var apkName = ""
-                var apkSize = 0L
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(i) ?: continue
-                        val name = asset.optString("name")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
-                            apkUrl = asset.optString("browser_download_url")
-                            apkName = name
-                            apkSize = asset.optLong("size", 0L)
-                            break
-                        }
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val body = response.body?.string().orEmpty()
+            val json = org.json.JSONObject(body)
+            val rawVersion = json.optString("version").ifBlank { json.optString("tag") }
+            val version = rawVersion.trim().removePrefix("v").removePrefix("V")
+            if (version.isEmpty()) return@use null
+            val tag = json.optString("tag").trim().ifBlank { "v$version" }
+            val changelogArray = json.optJSONArray("changelog") ?: json.optJSONArray("notes")
+            val changelog = buildList {
+                if (changelogArray != null) {
+                    for (i in 0 until changelogArray.length()) {
+                        val line = changelogArray.optString(i).trim()
+                        if (line.isNotEmpty()) add(line)
                     }
                 }
-                UpdateInfo(
-                    tag = json.optString("tag_name").trim(),
-                    version = tag,
-                    url = json.optString("html_url"),
-                    notes = json.optString("body").take(4000),
-                    apkUrl = apkUrl,
-                    apkName = apkName,
-                    apkSize = apkSize,
-                    publishedAt = json.optString("published_at"),
-                )
             }
-        }.getOrNull()
-    }
+            val notesText = when {
+                changelog.isNotEmpty() -> changelog.joinToString("\n") { "• $it" }
+                else -> json.optString("notes").trim().take(4000)
+            }
+            val apkName = json.optString("apkName").trim().ifBlank { "TBD-Flow-$version.apk" }
+            val apkUrl = json.optString("apkUrl").trim()
+                .ifBlank { "${Tbd.GITHUB_RELEASES_PAGE}/download/$tag/$apkName" }
+            UpdateInfo(
+                tag = tag,
+                version = version,
+                url = json.optString("url").trim().ifBlank { "${Tbd.GITHUB_RELEASES_PAGE}/tag/$tag" },
+                notes = notesText,
+                apkUrl = apkUrl,
+                apkName = apkName,
+                apkSize = json.optLong("apkSize", 0L),
+                publishedAt = json.optString("publishedAt").trim(),
+                changelog = changelog,
+            )
+        }
+    }.getOrNull()
+
+    private fun fetchUpdateAtom(url: String): UpdateInfo? = runCatching {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/atom+xml,application/xml,text/xml,*/*")
+            .header("Cache-Control", "no-cache")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val xml = response.body?.string().orEmpty()
+            val doc = org.jsoup.Jsoup.parse(xml, "", org.jsoup.parser.Parser.xmlParser())
+            val entry = doc.selectFirst("entry") ?: return@use null
+            val linkHref = entry.selectFirst("link[href]")?.attr("href").orEmpty().trim()
+            val rawTag = linkHref.substringAfterLast("/tag/").substringBefore('?').substringBefore('#').trim()
+                .ifBlank { entry.selectFirst("id")?.text()?.substringAfterLast('/')?.trim().orEmpty() }
+            val version = rawTag.removePrefix("v").removePrefix("V")
+            if (version.isEmpty()) return@use null
+            val tag = if (rawTag.startsWith("v", ignoreCase = true)) rawTag else "v$version"
+            val htmlContent = entry.selectFirst("content")?.text().orEmpty()
+            val parsedHtml = org.jsoup.Jsoup.parse(htmlContent)
+            val bullets = parsedHtml.select("li").map { it.text().trim() }.filter { it.isNotEmpty() }.take(12)
+            val notes = when {
+                bullets.isNotEmpty() -> bullets.joinToString("\n") { "• $it" }
+                else -> parsedHtml.text().trim().take(2000)
+            }
+            val apkName = "TBD-Flow-$version.apk"
+            UpdateInfo(
+                tag = tag,
+                version = version,
+                url = linkHref.ifBlank { "${Tbd.GITHUB_RELEASES_PAGE}/tag/$tag" },
+                notes = notes,
+                apkUrl = "${Tbd.GITHUB_RELEASES_PAGE}/download/$tag/$apkName",
+                apkName = apkName,
+                apkSize = 0L,
+                publishedAt = entry.selectFirst("updated")?.text()?.take(10).orEmpty(),
+                changelog = bullets,
+            )
+        }
+    }.getOrNull()
 
     // ---------------------------------------------------------------- transport
 

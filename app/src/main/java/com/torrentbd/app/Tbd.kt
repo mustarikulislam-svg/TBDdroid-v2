@@ -45,7 +45,10 @@ object Tbd {
     const val TEAMS_PAGE = "$BASE/teams.php"
     const val TRACKER_PAGE = "$BASE/istrackerup.php"
     const val AJAX_SCRIPTS = "/ajscripts.php"
-    const val GITHUB_LATEST = "https://api.github.com/repos/mustarikulislam-svg/TBDdroid-v2/releases/latest"
+    const val GITHUB_UPDATE_JSON = "https://github.com/mustarikulislam-svg/TBDdroid-v2/releases/latest/download/update.json"
+    const val GITHUB_UPDATE_RAW = "https://raw.githubusercontent.com/mustarikulislam-svg/TBDdroid-v2/main/update.json"
+    const val GITHUB_RELEASES_ATOM = "https://github.com/mustarikulislam-svg/TBDdroid-v2/releases.atom"
+    const val GITHUB_RELEASES_PAGE = "https://github.com/mustarikulislam-svg/TBDdroid-v2/releases"
 
     /** Required by ajsearch.php; without it the endpoint answers 200 with an empty body. */
     const val SPECIAL_FILTER = "all_torrent"
@@ -893,6 +896,7 @@ data class UpdateInfo(
     val apkName: String = "",
     val apkSize: Long = 0L,
     val publishedAt: String = "",
+    val changelog: List<String> = emptyList(),
 )
 
 // ---------------------------------------------------------------- forums

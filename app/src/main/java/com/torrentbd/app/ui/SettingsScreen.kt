@@ -1,5 +1,10 @@
 package com.torrentbd.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,17 +60,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.torrentbd.app.AppLanguage
-import com.torrentbd.app.BuildConfig
 import com.torrentbd.app.InstallStage
 import com.torrentbd.app.LocaleHelper
 import com.torrentbd.app.MainViewModel
-import com.torrentbd.app.OfflineCache
 import com.torrentbd.app.R
 import com.torrentbd.app.Tbd
 import com.torrentbd.app.ThemeMode
 import com.torrentbd.app.UiState
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -381,6 +383,85 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
                         }
                     }
                     Text(buttonLabel)
+                }
+            }
+            AnimatedVisibility(
+                visible = install.stage == InstallStage.DOWNLOADING,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                    ExpressiveLinearProgress(
+                        progress = install.progress,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            val changelogLines = remember(available) {
+                when {
+                    available == null -> emptyList()
+                    available.changelog.isNotEmpty() -> available.changelog
+                    available.notes.isNotBlank() -> available.notes.lines()
+                        .map { it.trim().removePrefix("•").removePrefix("-").removePrefix("*").trim() }
+                        .filter { it.isNotEmpty() }
+                        .take(8)
+                    else -> emptyList()
+                }
+            }
+            AnimatedVisibility(
+                visible = changelogLines.isNotEmpty(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = scheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "What's new in ${available?.let { it.tag.ifBlank { "v${it.version}" } }.orEmpty()}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.primary,
+                            )
+                            if (!available?.publishedAt.isNullOrBlank()) {
+                                Text(
+                                    text = available?.publishedAt.orEmpty().take(10),
+                                    style = MaterialTheme.typography.labelSmall.tnum(),
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        changelogLines.forEach { line ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Text(
+                                    text = "•",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.primary,
+                                )
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

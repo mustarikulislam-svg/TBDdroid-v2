@@ -1,0 +1,19 @@
+{
+  "version": "1.1.0",
+  "tag": "v1.1.0",
+  "publishedAt": "2026-12-27",
+  "url": "https://github.com/mustarikulislam-svg/TBDdroid-v2/releases/tag/v1.1.0",
+  "apkName": "TBD-Flow-1.1.0.apk",
+  "apkUrl": "https://github.com/mustarikulislam-svg/TBDdroid-v2/releases/download/v1.1.0/TBD-Flow-1.1.0.apk",
+  "apkSize": 0,
+  "changelog": [
+    "New Material 3 Expressive upgrade: corner-morphing buttons, organic avatar cutouts, segmented tonal list cards, expandable search bar, frosted floating bars, and tablet Navigation Rail",
+    "True M3 Expressive Split Button for torrent downloads and floating pill BBCode toolbar",
+    "Parallax multi-browse Exclusives carousel with smooth adjacent card scaling",
+    "Dedicated full-screen torrent thumbnail viewer with pinch-zoom, double-tap zoom, drag-to-dismiss, save, copy URL, and fit/fill toggle",
+    "Smooth single-spring torrent sheet dismiss with drag-down handle and synced blur taper",
+    "Clean Expressive update progress bar with zero zebra stripes",
+    "New rate-limit-free update feed with in-app release changelog",
+    "Refreshed TBD app icon (#68B4F4 background, #273D5F mark)"
+  ]
+}

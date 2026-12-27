@@ -10,6 +10,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -24,6 +25,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -281,3 +285,93 @@ private fun morphShapeRadius(theta: Double, stage: Int): Float = when (stage) {
 
 private fun midpointOf(a: Offset, b: Offset): Offset =
     Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
+
+/**
+ * Material 3 Expressive determinate linear progress bar: solid pill-rounded active track,
+ * crisp gap, tonal inactive track, and trailing stop-indicator dot — no zebra stripes.
+ */
+@Composable
+fun ExpressiveLinearProgress(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    trackColor: Color = Color.Unspecified,
+    height: Dp = 8.dp,
+    gap: Dp = 4.dp,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val reduced = rememberReducedMotion()
+    val activeColor = if (color == Color.Unspecified) scheme.primary else color
+    val inactiveColor = if (trackColor == Color.Unspecified) scheme.primaryContainer else trackColor
+    val target = progress.coerceIn(0f, 1f)
+    val animated by animateFloatAsState(
+        targetValue = target,
+        animationSpec = if (reduced) snap() else TbdMotion.standardSpatial(),
+        label = "expressiveLinearProgress",
+    )
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height),
+    ) {
+        val stroke = size.height
+        val radius = stroke / 2f
+        val y = size.height / 2f
+        val minX = radius
+        val maxX = size.width - radius
+        if (maxX <= minX) return@Canvas
+        val span = maxX - minX
+        val gapPx = gap.toPx()
+        val p = animated.coerceIn(0f, 1f)
+
+        val activeEnd = minX + span * p
+        if (p > 0.005f) {
+            drawLine(
+                color = activeColor,
+                start = Offset(minX, y),
+                end = Offset(activeEnd.coerceAtLeast(minX), y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        val trackStart = if (p > 0.005f) activeEnd + stroke + gapPx else minX
+        if (trackStart < maxX) {
+            drawLine(
+                color = inactiveColor,
+                start = Offset(trackStart, y),
+                end = Offset(maxX, y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        if (p < 0.995f) {
+            drawCircle(
+                color = activeColor,
+                radius = (stroke * 0.24f).coerceAtLeast(1.5.dp.toPx()),
+                center = Offset(maxX, y),
+            )
+        }
+    }
+}
+
+/**
+ * Spring-animated corner radius for Material 3 Expressive buttons and surfaces that morph
+ * from full-pill toward a soft rounded rectangle while pressed.
+ */
+@Composable
+fun rememberPressCorner(
+    interactionSource: MutableInteractionSource,
+    resting: Dp = 26.dp,
+    pressed: Dp = 14.dp,
+): Dp {
+    val reduced = rememberReducedMotion()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val corner by animateDpAsState(
+        targetValue = if (isPressed) pressed else resting,
+        animationSpec = if (reduced) snap() else TbdMotion.expressiveSpatialFast(),
+        label = "pressCorner",
+    )
+    return corner
+}

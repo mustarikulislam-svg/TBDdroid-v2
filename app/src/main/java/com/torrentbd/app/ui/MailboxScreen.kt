@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -379,7 +380,7 @@ private fun MailboxList(
                     top = 4.dp,
                     bottom = if (embedded) 124.dp else 24.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 itemsIndexed(
                     state.mailboxThreads,
@@ -387,6 +388,7 @@ private fun MailboxList(
                 ) { index, thread ->
                     MailThreadCard(
                         thread = thread,
+                        shape = segmentedCardShape(index, state.mailboxThreads.size, outer = 24.dp, inner = 6.dp),
                         modifier = Modifier.staggeredAppear(index),
                         onClick = {
                             view.tickHaptic()
@@ -402,20 +404,21 @@ private fun MailboxList(
 @Composable
 private fun MailThreadCard(
     thread: MailThread,
+    shape: Shape = RoundedCornerShape(24.dp),
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val lastPreview = thread.messages.lastOrNull()?.body?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = shape,
         color = if (thread.unread) scheme.primaryContainer.copy(alpha = 0.42f) else scheme.surfaceContainerLowest,
         modifier = modifier
             .fillMaxWidth()
             .border(
                 width = 1.dp,
                 color = if (thread.unread) scheme.primary.copy(alpha = 0.35f) else scheme.outlineVariant.copy(alpha = 0.24f),
-                shape = RoundedCornerShape(24.dp),
+                shape = shape,
             )
             .clickable(onClick = onClick),
     ) {

@@ -262,6 +262,45 @@ jobs:
           ls -lh release-artifacts
           test -n "$(find release-artifacts -name '*.apk')"
 
+      - name: Generate update.json feed with changelog
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PYEOF'
+          import json, os, datetime, pathlib
+          version = os.environ["VERSION"]
+          tag = os.environ["TAG"]
+          repo = os.environ["REPO"]
+          apk_name = f"TBD-Flow-{version}.apk"
+          apk_path = pathlib.Path("release-artifacts") / apk_name
+          apk_size = apk_path.stat().st_size if apk_path.exists() else 0
+          changelog = []
+          root_manifest = pathlib.Path("update.json")
+          if root_manifest.exists():
+              try:
+                  old = json.loads(root_manifest.read_text(encoding="utf-8"))
+                  if isinstance(old.get("changelog"), list):
+                      changelog = [str(x).strip() for x in old["changelog"] if str(x).strip()]
+              except Exception:
+                  pass
+          data = {
+              "version": version,
+              "tag": tag,
+              "publishedAt": datetime.date.today().isoformat(),
+              "url": f"https://github.com/{repo}/releases/tag/{tag}",
+              "apkName": apk_name,
+              "apkUrl": f"https://github.com/{repo}/releases/download/{tag}/{apk_name}",
+              "apkSize": apk_size,
+              "changelog": changelog,
+          }
+          out = pathlib.Path("release-artifacts") / "update.json"
+          out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          print("Generated", out)
+          PYEOF
+
       - name: Publish signed APK to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

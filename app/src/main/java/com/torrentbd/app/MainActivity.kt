@@ -29,13 +29,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -94,8 +96,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -104,8 +108,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -115,6 +121,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -131,6 +138,7 @@ import com.torrentbd.app.ui.FeaturedScreen
 import com.torrentbd.app.ui.FilmographyScreen
 import com.torrentbd.app.ui.LoadingScreen
 import com.torrentbd.app.ui.LocalDataSaver
+import com.torrentbd.app.ui.LocalDismissTorrent
 import com.torrentbd.app.ui.LoginScreen
 import com.torrentbd.app.ui.MailboxScreen
 import com.torrentbd.app.ui.MediaDetailScreen
@@ -164,8 +172,10 @@ import com.torrentbd.app.ui.rememberReducedMotion
 import com.torrentbd.app.ui.tickHaptic
 import com.torrentbd.app.ui.toggleHaptic
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
@@ -677,12 +687,39 @@ private fun SignedInApp(
 
     val backProgress = remember { Animatable(0f) }
     var gestureKey by remember { mutableStateOf<String?>(null) }
+    var dismissingSheet by remember { mutableStateOf(false) }
+    val uiScope = rememberCoroutineScope()
     val stopSpring = spring<Float>(
-        dampingRatio = 0.82f,
+        dampingRatio = 0.84f,
         stiffness = Spring.StiffnessMediumLow,
     )
     val routeKeyNow by rememberUpdatedState(routeKey(route))
     val goBackNow by rememberUpdatedState(goBack)
+
+    fun dismissTorrentAnimated(targetKey: String, onDone: () -> Unit) {
+        if (dismissingSheet) return
+        if (reduced) {
+            onDone()
+            return
+        }
+        dismissingSheet = true
+        gestureKey = targetKey
+        uiScope.launch {
+            try {
+                val remaining = (1f - backProgress.value).coerceIn(0f, 1f)
+                backProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = (remaining * 260f).toInt().coerceAtLeast(110),
+                        easing = FastOutSlowInEasing,
+                    ),
+                )
+                onDone()
+            } finally {
+                dismissingSheet = false
+            }
+        }
+    }
 
     // Success notices behave like snackbars: they dismiss themselves after a few seconds.
     LaunchedEffect(state.info) {
@@ -736,22 +773,44 @@ private fun SignedInApp(
                 }
             }
         } else {
-            // Tablet two-pane (and pre-Android 13): no card peek, a simple back pop.
-            BackHandler(enabled = goBack != null) { goBack?.invoke() }
+            // Tablet two-pane (and pre-Android 13): animate sheet close on mobile, instant pop on tablet.
+            BackHandler(enabled = goBack != null) {
+                if (!widePane && route is Route.Torrent) {
+                    dismissTorrentAnimated(routeKeyNow) { goBackNow?.invoke() }
+                } else {
+                    goBack?.invoke()
+                }
+            }
         }
         LaunchedEffect(routeKey(route)) {
             backProgress.snapTo(0f)
             gestureKey = null
+            dismissingSheet = false
         }
 
         Box(Modifier.fillMaxSize()) {
             val hasTorrentSheet = !widePane && route is Route.Torrent
-            val backdropBlurMod = if (hasTorrentSheet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.blur(18.dp)
+            val backdropBlurDp = if (hasTorrentSheet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val dismissAmt = if (gestureKey == routeKeyNow) backProgress.value.coerceIn(0f, 1f) else 0f
+                ((1f - dismissAmt) * 18f).toInt().dp
+            } else {
+                0.dp
+            }
+            val backdropBlurMod = if (backdropBlurDp > 0.dp) {
+                Modifier.blur(backdropBlurDp)
             } else {
                 Modifier
             }
             Row(Modifier.fillMaxSize()) {
+                if (wide) {
+                    ExpressiveNavRail(
+                        selected = state.tab,
+                        unreadCount = state.unreadCount,
+                        hnrCount = state.hnr?.items?.size ?: 0,
+                        onSelect = vm::selectTab,
+                        modifier = Modifier.then(backdropBlurMod),
+                    )
+                }
                 // The tab layer is always composed, so returning from a detail page reveals
                 // the list at its stored position instead of a fresh copy at the top. On a
                 // tablet, a list tab shares the screen with the open detail pane.
@@ -767,6 +826,7 @@ private fun SignedInApp(
                         reduced = reduced,
                         saveableStates = saveableStates,
                         compact = widePane,
+                        showNavBar = !wide,
                     )
                 }
                 if (widePane) {
@@ -807,7 +867,8 @@ private fun SignedInApp(
                 // card is dragged away in a predictive-back gesture.
                 chain.forEachIndexed { index, layerRoute ->
                     val isTop = index == chain.lastIndex
-                    key(routeKey(layerRoute)) {
+                    val layerKey = routeKey(layerRoute)
+                    key(layerKey) {
                         DetailLayer(
                             route = layerRoute,
                             state = state,
@@ -816,10 +877,39 @@ private fun SignedInApp(
                             saveableStates = saveableStates,
                             paneMode = false,
                             blurredBehind = !isTop && hasTorrentSheet,
+                            backdropBlurDp = if (!isTop && hasTorrentSheet) backdropBlurDp else 0.dp,
+                            onDismissSheet = {
+                                val backAction = goBackFor(layerRoute, vm)
+                                if (backAction != null) {
+                                    dismissTorrentAnimated(layerKey, backAction)
+                                }
+                            },
+                            onSheetDrag = { deltaFraction ->
+                                if (!dismissingSheet && isTop) {
+                                    gestureKey = layerKey
+                                    val next = (backProgress.value + deltaFraction).coerceIn(0f, 1f)
+                                    uiScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        backProgress.snapTo(next)
+                                    }
+                                }
+                            },
+                            onSheetDragEnd = { velocityPx ->
+                                if (!dismissingSheet && isTop) {
+                                    val backAction = goBackFor(layerRoute, vm)
+                                    if ((backProgress.value > 0.22f || velocityPx > 900f) && backAction != null) {
+                                        dismissTorrentAnimated(layerKey, backAction)
+                                    } else {
+                                        uiScope.launch {
+                                            backProgress.animateTo(0f, stopSpring)
+                                            gestureKey = null
+                                        }
+                                    }
+                                }
+                            },
                             // Read the progress in the draw layer so a back gesture never
                             // recomposes the screens on every frame.
                             cardProgress = {
-                                if (isTop && gestureKey == routeKey(layerRoute)) {
+                                if (isTop && gestureKey == layerKey) {
                                     backProgress.value.coerceIn(0f, 1f)
                                 } else {
                                     0f
@@ -853,9 +943,10 @@ private fun TabLayer(
     reduced: Boolean,
     saveableStates: SaveableStateHolder,
     compact: Boolean = false,
+    showNavBar: Boolean = true,
 ) {
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val showBottomBar = !state.hideBottomBar && !imeVisible
+    val showBottomBar = showNavBar && !state.hideBottomBar && !imeVisible
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -932,13 +1023,25 @@ private fun TabLayer(
                 exit = if (reduced) ExitTransition.None else fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.92f),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             ) {
-                ExpressiveBottomBar(
-                    selected = state.tab,
-                    compact = compact,
-                    unreadCount = state.unreadCount,
-                    hnrCount = state.hnr?.items?.size ?: 0,
-                    onSelect = vm::selectTab,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                                1f to MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
+                            ),
+                        ),
+                ) {
+                    ExpressiveBottomBar(
+                        selected = state.tab,
+                        compact = compact,
+                        unreadCount = state.unreadCount,
+                        hnrCount = state.hnr?.items?.size ?: 0,
+                        onSelect = vm::selectTab,
+                    )
+                }
             }
         }
     }
@@ -954,23 +1057,114 @@ private fun DetailLayer(
     saveableStates: SaveableStateHolder,
     paneMode: Boolean,
     blurredBehind: Boolean = false,
+    backdropBlurDp: Dp = 0.dp,
+    onDismissSheet: () -> Unit = {},
+    onSheetDrag: (Float) -> Unit = {},
+    onSheetDragEnd: (Float) -> Unit = {},
     cardProgress: () -> Float,
 ) {
     val isTorrentSheet = route is Route.Torrent && !paneMode
-    val layerBlurMod = if (blurredBehind && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Modifier.blur(18.dp)
+    val layerBlurMod = if (blurredBehind && backdropBlurDp > 0.dp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier.blur(backdropBlurDp)
     } else {
         Modifier
     }
 
+    if (isTorrentSheet) {
+        saveableStates.SaveableStateProvider(routeKey(route)) {
+            val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            // Single source of truth for sheet entrance (1f -> 0f), never nested AnimatedVisibility.
+            val sheetEnter = remember { Animatable(if (reduced) 0f else 1f) }
+            LaunchedEffect(Unit) {
+                if (!reduced) {
+                    sheetEnter.animateTo(
+                        targetValue = 0f,
+                        animationSpec = TbdMotion.expressiveSpatial(
+                            dampingRatio = 0.86f,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
+                } else {
+                    sheetEnter.snapTo(0f)
+                }
+            }
+            var sheetHeightPx by remember { mutableFloatStateOf(1f) }
+            val dragState = rememberDraggableState { delta ->
+                if (sheetHeightPx > 1f) onSheetDrag(delta / sheetHeightPx)
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Dimmed scrim synced strictly with both sheet entrance and dismiss progress.
+                val scrimInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val enterAmt = 1f - sheetEnter.value.coerceIn(0f, 1f)
+                            val dismissAmt = cardProgress().coerceIn(0f, 1f)
+                            alpha = (enterAmt * (1f - dismissAmt)).coerceIn(0f, 1f)
+                        }
+                        .background(Color.Black.copy(alpha = 0.54f))
+                        .clickable(
+                            interactionSource = scrimInteraction,
+                            indication = null,
+                            onClick = onDismissSheet,
+                        ),
+                )
+                Surface(
+                    shape = sheetShape,
+                    color = MaterialTheme.colorScheme.background,
+                    tonalElevation = 2.dp,
+                    shadowElevation = 16.dp,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(top = 36.dp)
+                        .onSizeChanged { if (it.height > 0) sheetHeightPx = it.height.toFloat() }
+                        .graphicsLayer {
+                            val enterOffset = sheetEnter.value
+                            val dismiss = cardProgress().coerceIn(0f, 1f)
+                            val totalOffset = (enterOffset + dismiss).coerceAtLeast(0f)
+                            translationY = totalOffset * size.height
+                            val enterScale = 1f - enterOffset.coerceIn(0f, 1f) * 0.05f
+                            val scale = enterScale * (1f - dismiss * 0.03f)
+                            scaleX = scale
+                            scaleY = scale
+                            shape = sheetShape
+                            clip = true
+                        }
+                        .imePadding(),
+                ) {
+                    Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                        CompositionLocalProvider(LocalDismissTorrent provides onDismissSheet) {
+                            RouteBody(route = route, state = state, vm = vm)
+                        }
+                        // Dedicated drag-to-dismiss touch strip across the sheet handle bar so
+                        // pulling down works smoothly without fighting the inner LazyColumn scroll.
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .align(Alignment.TopCenter)
+                                .draggable(
+                                    state = dragState,
+                                    orientation = Orientation.Vertical,
+                                    onDragStopped = { velocity -> onSheetDragEnd(velocity) },
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     // One entrance per layer: only a page that was just pushed plays the Expressive
     // slide-in. A page that was already on the stack (now underneath) never replays it.
-    // Torrent detail slides up as a modal bottom sheet over the blurred previous screen.
     val visible = remember { MutableTransitionState(false) }
     visible.targetState = true
     val enter = when {
         reduced -> EnterTransition.None
-        isTorrentSheet -> fadeIn(tween(200))
         paneMode -> fadeIn(tween(TbdMotion.DEFAULT_MS)) + scaleIn(
             animationSpec = TbdMotion.expressiveSpatial(),
             initialScale = 0.98f,
@@ -993,99 +1187,39 @@ private fun DetailLayer(
         modifier = Modifier.fillMaxSize().then(layerBlurMod),
     ) {
         saveableStates.SaveableStateProvider(routeKey(route)) {
-            if (isTorrentSheet) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // Dimmed clickable scrim letting the blurred previous page peek at top
-                    val scrimInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.54f))
-                            .clickable(
-                                interactionSource = scrimInteraction,
-                                indication = null,
-                                onClick = { goBackFor(route, vm)?.invoke() },
-                            ),
+            Scaffold(
+                containerColor = if (paneMode) {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                } else {
+                    MaterialTheme.colorScheme.background
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val progress = cardProgress().coerceIn(0f, 1f)
+                        val scale = 1f - progress * 0.08f
+                        scaleX = scale
+                        scaleY = scale
+                        // Slide the whole card clear to the right as the finger moves, so
+                        // the live previous page underneath is genuinely revealed.
+                        translationX = progress * size.width
+                        shape = RoundedCornerShape((progress * 32f).dp)
+                        clip = true
+                        shadowElevation = progress * 18.dp.toPx()
+                    },
+                topBar = {
+                    TbdTopBar(
+                        showBack = true,
+                        reduced = reduced,
+                        onBack = { goBackFor(route, vm)?.invoke() },
+                        state = state,
+                        vm = vm,
                     )
-                    // Floating rounded-top modal sheet card
-                    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-                    val sheetVisible = remember { MutableTransitionState(false) }
-                    sheetVisible.targetState = true
-                    AnimatedVisibility(
-                        visibleState = sheetVisible,
-                        enter = if (reduced) EnterTransition.None
-                        else slideInVertically(
-                            animationSpec = TbdMotion.expressiveSpatial(
-                                dampingRatio = 0.80f,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                            initialOffsetY = { it / 2 },
-                        ),
-                        exit = ExitTransition.None,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        Surface(
-                            shape = sheetShape,
-                            color = MaterialTheme.colorScheme.background,
-                            tonalElevation = 2.dp,
-                            shadowElevation = 16.dp,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .statusBarsPadding()
-                                .padding(top = 36.dp)
-                                .graphicsLayer {
-                                    val progress = cardProgress().coerceIn(0f, 1f)
-                                    translationY = progress * size.height * 0.45f
-                                    val scale = 1f - progress * 0.04f
-                                    scaleX = scale
-                                    scaleY = scale
-                                    alpha = 1f - progress * 0.35f
-                                    shape = sheetShape
-                                    clip = true
-                                }
-                                .imePadding(),
-                        ) {
-                            Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-                                RouteBody(route = route, state = state, vm = vm)
-                            }
-                        }
-                    }
-                }
-            } else {
-                Scaffold(
-                    containerColor = if (paneMode) {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    } else {
-                        MaterialTheme.colorScheme.background
-                    },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val progress = cardProgress().coerceIn(0f, 1f)
-                            val scale = 1f - progress * 0.08f
-                            scaleX = scale
-                            scaleY = scale
-                            // Slide the whole card clear to the right as the finger moves, so
-                            // the live previous page underneath is genuinely revealed.
-                            translationX = progress * size.width
-                            shape = RoundedCornerShape((progress * 32f).dp)
-                            clip = true
-                            shadowElevation = progress * 18.dp.toPx()
-                        },
-                    topBar = {
-                        TbdTopBar(
-                            showBack = true,
-                            reduced = reduced,
-                            onBack = { goBackFor(route, vm)?.invoke() },
-                            state = state,
-                            vm = vm,
-                        )
-                    },
-                ) { padding ->
-                    Box(Modifier.padding(padding).fillMaxSize().imePadding()) {
-                        ScrollToTopHost(modifier = Modifier.fillMaxSize(), bottomOffset = 24.dp) {
-                            RouteBody(route = route, state = state, vm = vm)
-                        }
+                },
+            ) { padding ->
+                Box(Modifier.padding(padding).fillMaxSize().imePadding()) {
+                    ScrollToTopHost(modifier = Modifier.fillMaxSize(), bottomOffset = 24.dp) {
+                        RouteBody(route = route, state = state, vm = vm)
                     }
                 }
             }
@@ -1270,6 +1404,114 @@ private fun ExpressiveBottomBar(
 }
 
 /**
+ * Compact Material 3 Expressive vertical navigation rail for tablets & wide landscapes.
+ */
+@Composable
+private fun ExpressiveNavRail(
+    selected: Int,
+    unreadCount: Int,
+    hnrCount: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val reduced = rememberReducedMotion()
+    val view = LocalView.current
+    Surface(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(78.dp),
+        color = scheme.surfaceContainerLowest.copy(alpha = 0.96f),
+        contentColor = scheme.onSurface,
+        tonalElevation = 1.dp,
+    ) {
+        Row(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(vertical = 14.dp, horizontal = 10.dp)
+                    .selectableGroup(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+            ) {
+                TABS.forEachIndexed { index, tab ->
+                    val isSelected = selected == index
+                    val badge = when (index) {
+                        2 -> unreadCount
+                        3 -> hnrCount
+                        else -> 0
+                    }
+                    val container by animateColorAsState(
+                        targetValue = if (isSelected) scheme.primaryContainer else Color.Transparent,
+                        animationSpec = if (reduced) snap() else TbdMotion.effects(),
+                        label = "railNavBg",
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (isSelected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                        animationSpec = if (reduced) snap() else TbdMotion.effects(),
+                        label = "railNavFg",
+                    )
+                    val label = stringResource(tab.labelRes)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(TbdPillShape)
+                            .background(container)
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.Tab,
+                                onClick = {
+                                    if (isSelected) view.tickHaptic() else view.detentHaptic()
+                                    onSelect(index)
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = label,
+                                tint = iconTint,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            if (badge > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = 6.dp, y = (-5).dp)
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(scheme.tertiary)
+                                        .border(1.5.dp, scheme.surfaceContainerLowest, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (badge > 9) "9+" else badge.toString(),
+                                        fontSize = 9.sp,
+                                        lineHeight = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = scheme.onTertiary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(scheme.outlineVariant.copy(alpha = 0.22f)),
+            )
+        }
+    }
+}
+
+/**
  * Pixel-accurate top bar matching Screenshot_20261224-130741:
  *  - Seamless flat header under transparent status bar
  *  - Left: TbdFlowMark + bold "TBD Flow" wordmark (or crisp circular Back button)
@@ -1400,8 +1642,13 @@ private fun TbdTopBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
-                    .background(scheme.outlineVariant.copy(alpha = 0.25f)),
+                    .height(6.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to scheme.outlineVariant.copy(alpha = 0.20f),
+                            1f to Color.Transparent,
+                        ),
+                    ),
             )
         }
     }

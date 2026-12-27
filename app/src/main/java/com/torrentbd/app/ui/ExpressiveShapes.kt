@@ -248,8 +248,16 @@ fun <T> ExpressiveConnectedGroup(
                 animationSpec = if (reduced) snap() else TbdMotion.effects(),
                 label = "connFg",
             )
-            val startR = if (isSelected || isFirst) 20.dp else 8.dp
-            val endR = if (isSelected || isLast) 20.dp else 8.dp
+            val startR by animateDpAsState(
+                targetValue = if (isSelected || isFirst) 20.dp else 7.dp,
+                animationSpec = if (reduced) snap() else TbdMotion.expressiveSpatialFast(),
+                label = "connStartR",
+            )
+            val endR by animateDpAsState(
+                targetValue = if (isSelected || isLast) 20.dp else 7.dp,
+                animationSpec = if (reduced) snap() else TbdMotion.expressiveSpatialFast(),
+                label = "connEndR",
+            )
             val shape = RoundedCornerShape(
                 topStart = startR,
                 bottomStart = startR,
@@ -281,8 +289,10 @@ fun <T> ExpressiveConnectedGroup(
                 }
                 Text(
                     text = option.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        letterSpacing = if (isSelected) 0.15.sp else 0.sp,
+                    ),
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                     color = fg,
                     maxLines = 1,
                     softWrap = false,
@@ -391,4 +401,21 @@ fun ExpressivePillSwitch(
             }
         }
     }
+}
+
+/**
+ * Material 3 Expressive segmented tonal list shape:
+ * outer edges carry generous [outer] corners, inner stacked joints tighten to [inner] corners,
+ * creating cohesive grouped cards when separated by a small 2.dp gap.
+ */
+fun segmentedCardShape(
+    index: Int,
+    count: Int,
+    outer: Dp = 24.dp,
+    inner: Dp = 6.dp,
+): RoundedCornerShape {
+    val safeCount = count.coerceAtLeast(1)
+    val top = if (index == 0) outer else inner
+    val bottom = if (index >= safeCount - 1) outer else inner
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
