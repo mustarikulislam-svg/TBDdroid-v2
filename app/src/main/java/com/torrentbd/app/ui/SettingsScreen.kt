@@ -60,14 +60,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.torrentbd.app.AppLanguage
+import com.torrentbd.app.BuildConfig
 import com.torrentbd.app.InstallStage
 import com.torrentbd.app.LocaleHelper
 import com.torrentbd.app.MainViewModel
+import com.torrentbd.app.OfflineCache
 import com.torrentbd.app.R
 import com.torrentbd.app.Tbd
 import com.torrentbd.app.ThemeMode
 import com.torrentbd.app.UiState
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
