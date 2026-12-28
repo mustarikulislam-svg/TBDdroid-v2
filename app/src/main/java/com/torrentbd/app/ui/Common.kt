@@ -16,6 +16,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,11 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -166,119 +163,101 @@ fun TorrentResultCard(
     downloading: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val view = LocalView.current
-    val accent = if (torrent.freeleech) scheme.primary else scheme.tertiary
-    Card(
+    val sem = LocalSemanticColors.current
+    val accent = if (torrent.freeleech) scheme.tertiary else scheme.primary
+    Surface(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
             .bouncyClickable(enabled = enabled, onClick = onClick),
-        shape = TbdInnerShape,
-        colors = CardDefaults.cardColors(
-            containerColor = scheme.surfaceContainerLow,
-            contentColor = scheme.onSurface,
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.dp,
-            pressedElevation = 1.dp,
-            focusedElevation = 1.dp,
-            hoveredElevation = 1.dp,
-        ),
+        shape = RoundedCornerShape(24.dp),
+        color = scheme.surfaceContainer,
+        contentColor = scheme.onSurface,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-            verticalAlignment = Alignment.Top,
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .padding(top = 5.dp)
-                    .width(4.dp)
-                    .height(40.dp)
-                    .clip(TbdPillShape)
-                    .background(accent),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                if (torrent.category.isNotBlank() || torrent.freeleech) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (torrent.category.isNotBlank()) {
-                            Badge(
-                                text = torrent.category,
-                                container = scheme.secondaryContainer,
-                                content = scheme.onSecondaryContainer,
-                            )
-                        }
-                        if (torrent.category.isNotBlank() && torrent.freeleech) {
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        if (torrent.freeleech) {
-                            Badge(
-                                text = "FREELEECH",
-                                container = scheme.primaryContainer,
-                                content = scheme.onPrimaryContainer,
-                            )
-                        }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = buildString {
+                            append(torrent.category.ifBlank { "Release" })
+                            if (torrent.added.isNotBlank()) append(" · ${torrent.added}")
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (torrent.freeleech) {
+                        Badge(
+                            text = "Freeleech",
+                            container = scheme.tertiaryContainer,
+                            content = scheme.onTertiaryContainer,
+                        )
                     }
-                    Spacer(Modifier.height(6.dp))
                 }
                 Text(
                     text = torrent.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 3,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = listOfNotNull(
-                        torrent.size.takeIf { it.isNotBlank() },
-                        "S ${torrent.seeders}",
-                        "L ${torrent.leechers}",
-                        "C ${torrent.completed}",
-                    ).joinToString("  ·  "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-                if (torrent.uploader.isNotBlank() || torrent.added.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (torrent.size.isNotBlank()) {
+                        Text(
+                            text = torrent.size,
+                            style = MaterialTheme.typography.labelSmall.tnum(),
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Text("·", color = scheme.onSurfaceVariant.copy(alpha = 0.5f))
+                    }
                     Text(
-                        text = listOfNotNull(
-                            torrent.uploader.takeIf { it.isNotBlank() },
-                            torrent.added.takeIf { it.isNotBlank() },
-                        ).joinToString("  ·  "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "${torrent.seeders} S",
+                        style = MaterialTheme.typography.labelSmall.tnum(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = sem.success,
                     )
-                }
-            }
-            IconButton(
-                onClick = {
-                    view.confirmHaptic()
-                    onDownload()
-                },
-                enabled = enabled,
-            ) {
-                if (downloading) {
-                    ExpressiveLoader(size = 18.dp)
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(scheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Outlined.FileDownload,
-                            contentDescription = "Download .torrent",
-                            tint = scheme.onPrimaryContainer,
+                    Text(
+                        text = "/ ${torrent.leechers} L",
+                        style = MaterialTheme.typography.labelSmall.tnum(),
+                        color = scheme.onSurfaceVariant,
+                    )
+                    if (torrent.uploader.isNotBlank()) {
+                        Text("·", color = scheme.onSurfaceVariant.copy(alpha = 0.5f))
+                        Text(
+                            text = torrent.uploader,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
+            ExpressiveDownloadButton(
+                downloading = downloading,
+                enabled = enabled,
+                size = 42.dp,
+                onClick = onDownload,
+            )
         }
     }
 }

@@ -289,7 +289,8 @@ private fun GiftDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: (Int) ->
     var amount by remember { mutableStateOf(50) }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Gift Seedbonus", fontWeight = FontWeight.SemiBold) },
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Gift Seedbonus", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -310,9 +311,9 @@ private fun GiftDialog(busy: Boolean, onDismiss: () -> Unit, onConfirm: (Int) ->
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(amount) }, enabled = !busy) { Text("Gift $amount SB") }
+            Button(onClick = { onConfirm(amount) }, enabled = !busy, shape = TbdPillShape) { Text("Gift $amount SB") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy, shape = TbdPillShape) { Text("Cancel") } },
     )
 }
 
@@ -330,7 +331,8 @@ private fun ReportDialog(
     val valid = reason.isNotBlank() && (!needsLink || dupeLink.isNotBlank()) && !busy
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Report torrent", fontWeight = FontWeight.SemiBold) },
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Report torrent", fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -360,6 +362,7 @@ private fun ReportDialog(
                         onValueChange = { dupeLink = it },
                         label = { Text("Link to the original torrent") },
                         singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                     )
@@ -370,12 +373,13 @@ private fun ReportDialog(
                     label = { Text("Comment for the moderators (optional)") },
                     minLines = 2,
                     maxLines = 5,
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy,
                 )
                 if (busy) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ExpressiveLoader(size = 16.dp)
+                        ExpressiveLoader(size = 16.dp, contained = false)
                         Spacer(Modifier.width(8.dp))
                         Text("Sending report…", style = MaterialTheme.typography.labelSmall)
                     }
@@ -386,9 +390,10 @@ private fun ReportDialog(
             Button(
                 onClick = { onConfirm(reason, dupeLink, comment) },
                 enabled = valid,
+                shape = TbdPillShape,
             ) { Text("Send report") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy, shape = TbdPillShape) { Text("Cancel") } },
     )
 }
 
@@ -410,7 +415,8 @@ private fun ReseedDialog(
     val valid = bountyError == null && !busy
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Request reseed", fontWeight = FontWeight.SemiBold) },
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Request reseed", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -429,6 +435,7 @@ private fun ReseedDialog(
                     onValueChange = { value -> bounty = value.filter { it.isDigit() } },
                     label = { Text("Optional bounty (500–2000 SB)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = bountyError != null,
                     supportingText = bountyError?.let { { Text(it) } },
@@ -445,7 +452,7 @@ private fun ReseedDialog(
                 )
                 if (busy) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ExpressiveLoader(size = 16.dp)
+                        ExpressiveLoader(size = 16.dp, contained = false)
                         Spacer(Modifier.width(8.dp))
                         Text("Sending request…", style = MaterialTheme.typography.labelSmall)
                     }
@@ -453,9 +460,9 @@ private fun ReseedDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(bounty.trim()) }, enabled = valid) { Text("Send request") }
+            Button(onClick = { onConfirm(bounty.trim()) }, enabled = valid, shape = TbdPillShape) { Text("Send request") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy, shape = TbdPillShape) { Text("Cancel") } },
     )
 }
 

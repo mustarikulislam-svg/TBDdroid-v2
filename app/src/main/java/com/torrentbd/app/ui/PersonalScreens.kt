@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -134,8 +134,8 @@ fun BookmarksScreen(state: UiState, vm: MainViewModel) {
         else -> LazyColumn(
             state = rememberScrollToTopListState(),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -154,7 +154,7 @@ fun BookmarksScreen(state: UiState, vm: MainViewModel) {
                         enabled = !state.bookmarksLoading,
                     ) {
                         if (state.bookmarksLoading) {
-                            ExpressiveLoader(size = 18.dp)
+                            ExpressiveLoader(size = 18.dp, contained = false)
                         } else {
                             Icon(Icons.Outlined.Refresh, contentDescription = "Refresh bookmarks")
                         }
@@ -198,13 +198,15 @@ fun BookmarksScreen(state: UiState, vm: MainViewModel) {
                     )
                 }
             } else {
-                items(page.topics, key = { "btopic-${it.id}" }) { topic ->
-                    Card(
-                        Modifier
+                itemsIndexed(page.topics, key = { _, it -> "btopic-${it.id}" }) { index, topic ->
+                    Surface(
+                        shape = segmentedCardShape(index, page.topics.size, outer = 24.dp, inner = 6.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
                             .fillMaxWidth()
                             .bouncyClickable { vm.openForumTopic(topic.id, topic.title) },
                     ) {
-                        Column(Modifier.padding(12.dp)) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                             Text(
                                 text = topic.title,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -240,6 +242,7 @@ fun DownloadHistoryScreen(state: UiState, vm: MainViewModel) {
             onValueChange = vm::setDownloadHistoryQuery,
             placeholder = { Text("Search downloaded torrents") },
             singleLine = true,
+            shape = TbdPillShape,
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.downloadHistoryQuery.isNotBlank()) {
@@ -253,7 +256,7 @@ fun DownloadHistoryScreen(state: UiState, vm: MainViewModel) {
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { vm.loadDownloadHistory(reset = true) }),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         )
 
         when {
@@ -269,8 +272,8 @@ fun DownloadHistoryScreen(state: UiState, vm: MainViewModel) {
             else -> LazyColumn(
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 item {
                     Text(
@@ -297,7 +300,7 @@ fun DownloadHistoryScreen(state: UiState, vm: MainViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (state.downloadHistoryLoading) {
-                            ExpressiveLoader(size = 18.dp)
+                            ExpressiveLoader(size = 18.dp, contained = false)
                         } else {
                             TextButton(
                                 onClick = { vm.loadDownloadHistory(reset = false) },
@@ -319,9 +322,15 @@ private fun DownloadHistoryCard(
     modifier: Modifier = Modifier,
 ) {
     val downloading = state.busy && state.downloadingId == item.id
-    Card(modifier.fillMaxWidth()) {
+    val sem = LocalSemanticColors.current
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = scheme.surfaceContainer,
+    ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.Top,
         ) {
             Column(Modifier.weight(1f)) {
@@ -330,15 +339,16 @@ private fun DownloadHistoryCard(
                         Box(
                             Modifier
                                 .size(8.dp)
-                                .background(Color(0xFF2E7D32), CircleShape),
+                                .background(sem.success, CircleShape),
                         )
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
                         text = if (item.active) "Active" else "Inactive",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (item.active) Color(0xFF2E7D32)
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (item.active) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (item.active) sem.success
+                        else scheme.onSurfaceVariant,
                     )
                 }
                 Spacer(Modifier.height(3.dp))
@@ -375,7 +385,7 @@ private fun DownloadHistoryCard(
                 enabled = !state.busy,
             ) {
                 if (downloading) {
-                    ExpressiveLoader(size = 16.dp)
+                    ExpressiveLoader(size = 16.dp, contained = false)
                 } else {
                     Icon(
                         Icons.Outlined.FileDownload,
@@ -403,7 +413,7 @@ fun ActivityOverviewScreen(state: UiState, vm: MainViewModel) {
         else -> LazyColumn(
             state = rememberScrollToTopListState(),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -415,7 +425,7 @@ fun ActivityOverviewScreen(state: UiState, vm: MainViewModel) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     if (state.activityLoading) {
-                        ExpressiveLoader(size = 18.dp)
+                        ExpressiveLoader(size = 18.dp, contained = false)
                     } else {
                         IconButton(onClick = { vm.loadActivityFull() }) {
                             Icon(Icons.Outlined.Refresh, contentDescription = "Refresh activity")
@@ -497,23 +507,25 @@ fun ActivityOverviewScreen(state: UiState, vm: MainViewModel) {
 
 @Composable
 private fun TrackerBadge(label: String, online: Boolean?, loading: Boolean) {
+    val sem = LocalSemanticColors.current
+    val scheme = MaterialTheme.colorScheme
     val container = when (online) {
-        true -> Color(0xFF2E7D32).copy(alpha = 0.16f)
-        false -> MaterialTheme.colorScheme.errorContainer
-        null -> MaterialTheme.colorScheme.surfaceVariant
+        true -> sem.successContainer
+        false -> scheme.errorContainer
+        null -> scheme.surfaceContainerHigh
     }
     val content = when (online) {
-        true -> Color(0xFF1B5E20)
-        false -> MaterialTheme.colorScheme.onErrorContainer
-        null -> MaterialTheme.colorScheme.onSurfaceVariant
+        true -> sem.onSuccessContainer
+        false -> scheme.onErrorContainer
+        null -> scheme.onSurfaceVariant
     }
-    Surface(color = container, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = container, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (loading) {
-                ExpressiveLoader(size = 14.dp)
+                ExpressiveLoader(size = 14.dp, contained = false)
                 Spacer(Modifier.width(8.dp))
             }
             Text(label, style = MaterialTheme.typography.labelLarge, color = content)
@@ -523,8 +535,12 @@ private fun TrackerBadge(label: String, online: Boolean?, loading: Boolean) {
 
 @Composable
 private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
@@ -533,7 +549,7 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
             Spacer(Modifier.height(3.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.tnum(),
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -549,12 +565,12 @@ private fun ActivityCount(
     modifier: Modifier = Modifier,
     container: Color,
 ) {
-    Surface(color = container, shape = MaterialTheme.shapes.small, modifier = modifier) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Surface(color = container, shape = RoundedCornerShape(18.dp), modifier = modifier) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall)
             Text(
                 text = value.toString(),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.tnum(),
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -563,12 +579,14 @@ private fun ActivityCount(
 
 @Composable
 private fun ActivityTorrentRow(torrent: ActivityTorrent, vm: MainViewModel) {
-    Card(
-        Modifier
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
             .fillMaxWidth()
             .bouncyClickable { vm.openTorrent(torrent.id) },
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(
                 text = torrent.title,
                 style = MaterialTheme.typography.bodyMedium,
@@ -887,20 +905,22 @@ fun RequestsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false)
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = if (embedded) 112.dp else 16.dp,
+                    bottom = if (embedded) 112.dp else 36.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 item {
                     Text(
                         text = "Requests · page ${state.requestPage}",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.tnum(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp),
                     )
                 }
                 itemsIndexed(state.requests, key = { _, item -> "req-${item.id}" }) { index, item ->
                     RequestCard(
                         item = item,
+                        shape = segmentedCardShape(index, state.requests.size, outer = 24.dp, inner = 6.dp),
                         modifier = Modifier.staggeredAppear(index),
                         onClick = { vm.openRequestDetail(item.id) },
                     )
@@ -912,7 +932,7 @@ fun RequestsScreen(state: UiState, vm: MainViewModel, embedded: Boolean = false)
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (state.requestsLoading) {
-                            ExpressiveLoader(size = 18.dp)
+                            ExpressiveLoader(size = 18.dp, contained = false)
                         } else {
                             TextButton(
                                 onClick = { vm.loadRequests(reset = false) },
@@ -949,7 +969,8 @@ private fun CreateRequestDialog(state: UiState, vm: MainViewModel, onDismiss: ()
         details.isNotBlank() && bountyError == null
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("New request", fontWeight = FontWeight.SemiBold) },
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("New request", fontWeight = FontWeight.Bold) },
         text = {
             if (options == null) {
                 Column(
@@ -970,6 +991,7 @@ private fun CreateRequestDialog(state: UiState, vm: MainViewModel, onDismiss: ()
                         )
                         OutlinedButton(
                             onClick = { vm.loadRequestFormOptions(force = true) },
+                            shape = TbdPillShape,
                         ) { Text("Retry") }
                     }
                 }
@@ -983,6 +1005,7 @@ private fun CreateRequestDialog(state: UiState, vm: MainViewModel, onDismiss: ()
                         onValueChange = { name = it },
                         label = { Text("Title") },
                         singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                     )
@@ -1015,6 +1038,7 @@ private fun CreateRequestDialog(state: UiState, vm: MainViewModel, onDismiss: ()
                         label = { Text("Details") },
                         minLines = 3,
                         maxLines = 6,
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                     )
@@ -1025,6 +1049,7 @@ private fun CreateRequestDialog(state: UiState, vm: MainViewModel, onDismiss: ()
                         },
                         label = { Text("Bounty in GB (0-50)") },
                         singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = bountyError != null,
                         supportingText = bountyError?.let { { Text(it) } },
@@ -1055,7 +1080,7 @@ private fun CreateRequestDialog(state: UiState, vm: MainViewModel, onDismiss: ()
                     }
                     if (busy) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ExpressiveLoader(size = 16.dp)
+                            ExpressiveLoader(size = 16.dp, contained = false)
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "Creating request...",
@@ -1070,25 +1095,33 @@ private fun CreateRequestDialog(state: UiState, vm: MainViewModel, onDismiss: ()
             Button(
                 onClick = { vm.createRequest(name, category, details, bounty, expiry) },
                 enabled = ready,
+                shape = TbdPillShape,
             ) { Text(if (busy) "Creating..." else "Create request") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !busy, shape = TbdPillShape) { Text("Cancel") }
         },
     )
 }
 
 @Composable
-private fun RequestCard(item: RequestItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Card(
-        modifier
+private fun RequestCard(
+    item: RequestItem,
+    shape: Shape = RoundedCornerShape(22.dp),
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier
             .fillMaxWidth()
             .bouncyClickable(onClick = onClick),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             if (item.category.isNotBlank()) {
                 Badge(item.category, MaterialTheme.colorScheme.secondaryContainer)
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(6.dp))
             }
             Text(
                 text = item.title,
@@ -1113,7 +1146,7 @@ private fun RequestCard(item: RequestItem, modifier: Modifier = Modifier, onClic
             if (meta.isNotEmpty()) {
                 Text(
                     text = meta.joinToString("  ·  "),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1143,12 +1176,16 @@ fun RequestDetailScreen(state: UiState, vm: MainViewModel) {
         else -> LazyColumn(
             state = rememberScrollToTopListState(),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Card(Modifier.staggeredAppear(0)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth().staggeredAppear(0),
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = detail.title,
                             style = MaterialTheme.typography.titleMedium,
@@ -1177,8 +1214,12 @@ fun RequestDetailScreen(state: UiState, vm: MainViewModel) {
             }
             if (detail.description.isNotBlank()) {
                 item {
-                    Card(Modifier.staggeredAppear(1)) {
-                        Column(Modifier.padding(14.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth().staggeredAppear(1),
+                    ) {
+                        Column(Modifier.padding(18.dp)) {
                             SectionTitle("Description")
                             Spacer(Modifier.height(6.dp))
                             Text(
@@ -1193,9 +1234,10 @@ fun RequestDetailScreen(state: UiState, vm: MainViewModel) {
                 RequestActionsCard(detail, state, vm)
             }
             item {
-                OutlinedButton(onClick = {
-                    runCatching { uri.openUri(Tbd.requestDetailUrl(detail.id)) }
-                }) { Text("Open in browser") }
+                OutlinedButton(
+                    onClick = { runCatching { uri.openUri(Tbd.requestDetailUrl(detail.id)) } },
+                    shape = TbdPillShape,
+                ) { Text("Open in browser") }
             }
         }
     }
@@ -1210,8 +1252,12 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
     var showFill by remember(detail.id) { mutableStateOf(false) }
     var reasonAction by remember(detail.id) { mutableStateOf<RequestAction?>(null) }
 
-    Card(Modifier.fillMaxWidth().staggeredAppear(2)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().staggeredAppear(2),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle("Participate")
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1221,6 +1267,7 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
                     Button(
                         onClick = { vm.requestAction(RequestAction.VOTE) },
                         enabled = !busy && !voted,
+                        shape = TbdPillShape,
                     ) {
                         if (busy && !voted) {
                             ExpressiveLoader(size = 14.dp, contained = false)
@@ -1245,6 +1292,7 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
                     OutlinedButton(
                         onClick = { showFill = true },
                         enabled = !busy,
+                        shape = TbdPillShape,
                     ) { Text("Fill request") }
                 }
             }
@@ -1259,18 +1307,21 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
                         OutlinedButton(
                             onClick = { reasonAction = RequestAction.DISCARD },
                             enabled = !busy,
+                            shape = TbdPillShape,
                         ) { Text("Discard") }
                     }
                     if (detail.hasReset) {
                         OutlinedButton(
                             onClick = { reasonAction = RequestAction.RESET },
                             enabled = !busy,
+                            shape = TbdPillShape,
                         ) { Text("Reset") }
                     }
                     if (detail.hasDelete) {
                         OutlinedButton(
                             onClick = { reasonAction = RequestAction.DELETE },
                             enabled = !busy,
+                            shape = TbdPillShape,
                         ) { Text("Delete") }
                     }
                 }
@@ -1282,7 +1333,8 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
         var url by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { if (!busy) showFill = false },
-            title = { Text("Fill request", fontWeight = FontWeight.SemiBold) },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Fill request", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -1294,6 +1346,7 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
                         onValueChange = { url = it },
                         label = { Text("Torrent URL or link") },
                         singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                     )
@@ -1307,10 +1360,11 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
                         vm.requestAction(RequestAction.FILL, fillUrl = link)
                     },
                     enabled = url.isNotBlank() && !busy,
+                    shape = TbdPillShape,
                 ) { Text("Fill request") }
             },
             dismissButton = {
-                TextButton(onClick = { showFill = false }, enabled = !busy) { Text("Cancel") }
+                TextButton(onClick = { showFill = false }, enabled = !busy, shape = TbdPillShape) { Text("Cancel") }
             },
         )
     }
@@ -1325,7 +1379,8 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
         }
         AlertDialog(
             onDismissRequest = { if (!busy) reasonAction = null },
-            title = { Text(title, fontWeight = FontWeight.SemiBold) },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text(title, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -1338,6 +1393,7 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
                         label = { Text("Reason") },
                         minLines = 2,
                         maxLines = 4,
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                     )
@@ -1351,6 +1407,7 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
                         vm.requestAction(action, reason = text)
                     },
                     enabled = reason.isNotBlank() && !busy,
+                    shape = TbdPillShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -1358,7 +1415,7 @@ private fun RequestActionsCard(detail: RequestDetail, state: UiState, vm: MainVi
                 ) { Text(title) }
             },
             dismissButton = {
-                TextButton(onClick = { reasonAction = null }, enabled = !busy) { Text("Cancel") }
+                TextButton(onClick = { reasonAction = null }, enabled = !busy, shape = TbdPillShape) { Text("Cancel") }
             },
         )
     }
@@ -1378,21 +1435,27 @@ fun ReseedScreen(state: UiState, vm: MainViewModel) {
         else -> LazyColumn(
             state = rememberScrollToTopListState(),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             item {
                 Text(
                     text = "Reseed requests · page ${state.reseedPage}",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.tnum(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp),
                 )
             }
             itemsIndexed(
                 state.reseedItems,
                 key = { _, item -> "reseed-${item.torrentId}" },
             ) { index, item ->
-                ReseedCard(item = item, vm = vm, modifier = Modifier.staggeredAppear(index))
+                ReseedCard(
+                    item = item,
+                    shape = segmentedCardShape(index, state.reseedItems.size, outer = 24.dp, inner = 6.dp),
+                    vm = vm,
+                    modifier = Modifier.staggeredAppear(index),
+                )
             }
             item {
                 Row(
@@ -1401,7 +1464,7 @@ fun ReseedScreen(state: UiState, vm: MainViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (state.reseedLoading) {
-                        ExpressiveLoader(size = 18.dp)
+                        ExpressiveLoader(size = 18.dp, contained = false)
                     } else {
                         TextButton(
                             onClick = { vm.loadReseed(reset = false) },
@@ -1415,13 +1478,20 @@ fun ReseedScreen(state: UiState, vm: MainViewModel) {
 }
 
 @Composable
-private fun ReseedCard(item: ReseedRequest, vm: MainViewModel, modifier: Modifier = Modifier) {
-    Card(
-        modifier
+private fun ReseedCard(
+    item: ReseedRequest,
+    shape: Shape = RoundedCornerShape(22.dp),
+    vm: MainViewModel,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier
             .fillMaxWidth()
             .bouncyClickable { vm.openTorrent(item.torrentId) },
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.bodyMedium,
@@ -1461,12 +1531,16 @@ fun SeedbonusScreen(state: UiState, vm: MainViewModel) {
         else -> LazyColumn(
             state = rememberScrollToTopListState(),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Card(Modifier.staggeredAppear(0)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth().staggeredAppear(0),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
                         Text(
                             text = "Current balance",
                             style = MaterialTheme.typography.labelMedium,
@@ -1475,14 +1549,14 @@ fun SeedbonusScreen(state: UiState, vm: MainViewModel) {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = info.balance.ifBlank { "—" },
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineMedium.tnum(),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = vm::openBonusHistory) { Text("History") }
-                            OutlinedButton(onClick = vm::openBonusBreakdown) { Text("Breakdown") }
+                            OutlinedButton(onClick = vm::openBonusHistory, shape = TbdPillShape) { Text("History") }
+                            OutlinedButton(onClick = vm::openBonusBreakdown, shape = TbdPillShape) { Text("Breakdown") }
                         }
                     }
                 }
@@ -1490,8 +1564,12 @@ fun SeedbonusScreen(state: UiState, vm: MainViewModel) {
 
             if (info.howItWorks.isNotEmpty()) {
                 item {
-                    Card(Modifier.staggeredAppear(1)) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth().staggeredAppear(1),
+                    ) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             SectionTitle("How it works")
                             info.howItWorks.forEach { line ->
                                 Text(
@@ -1519,8 +1597,12 @@ fun SeedbonusScreen(state: UiState, vm: MainViewModel) {
                 itemsIndexed(info.shop, key = { _, item -> "shop-${item.name}-${item.cost}" }) { index, item ->
                     val key = item.name + "|" + item.cost
                     val redeeming = state.seedbonusBusy == key
-                    Card(Modifier.staggeredAppear(index + 2)) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Surface(
+                        shape = segmentedCardShape(index, info.shop.size, outer = 24.dp, inner = 6.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth().staggeredAppear(index + 2),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = item.name,
@@ -1546,6 +1628,7 @@ fun SeedbonusScreen(state: UiState, vm: MainViewModel) {
                                 Button(
                                     onClick = { redeemTarget = item },
                                     enabled = state.seedbonusBusy.isBlank(),
+                                    shape = TbdPillShape,
                                 ) {
                                     if (redeeming) {
                                         ExpressiveLoader(size = 14.dp, contained = false)
@@ -1617,21 +1700,26 @@ fun BonusHistoryScreen(state: UiState, vm: MainViewModel) {
         else -> LazyColumn(
             state = rememberScrollToTopListState(),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             item {
                 Text(
                     text = "Seedbonus history · page ${state.bonusHistoryPage}",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.tnum(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp),
                 )
             }
             itemsIndexed(
                 state.bonusHistory,
                 key = { index, item -> "bonus-$index-${item.date}-${item.type}" },
             ) { index, item ->
-                BonusHistoryCard(item = item, modifier = Modifier.staggeredAppear(index))
+                BonusHistoryCard(
+                    item = item,
+                    shape = segmentedCardShape(index, state.bonusHistory.size, outer = 24.dp, inner = 6.dp),
+                    modifier = Modifier.staggeredAppear(index),
+                )
             }
             item {
                 Row(
@@ -1640,11 +1728,12 @@ fun BonusHistoryScreen(state: UiState, vm: MainViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (state.bonusHistoryLoading) {
-                        ExpressiveLoader(size = 18.dp)
+                        ExpressiveLoader(size = 18.dp, contained = false)
                     } else {
                         TextButton(
                             onClick = { vm.loadBonusHistory(reset = false) },
                             enabled = state.bonusHistoryHasNext,
+                            shape = TbdPillShape,
                         ) { Text(if (state.bonusHistoryHasNext) "Load next page" else "End of list") }
                     }
                 }
@@ -1654,9 +1743,17 @@ fun BonusHistoryScreen(state: UiState, vm: MainViewModel) {
 }
 
 @Composable
-private fun BonusHistoryCard(item: BonusHistoryItem, modifier: Modifier = Modifier) {
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
+private fun BonusHistoryCard(
+    item: BonusHistoryItem,
+    shape: Shape = RoundedCornerShape(22.dp),
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = item.type.ifBlank { "Trade" },
@@ -1704,31 +1801,44 @@ fun BonusBreakdownScreen(state: UiState, vm: MainViewModel) {
         else -> LazyColumn(
             state = rememberScrollToTopListState(),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             item {
                 Text(
                     text = "Per-torrent seeding rates",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp),
                 )
             }
             itemsIndexed(state.seedRates, key = { _, item -> "rate-${item.torrentId}" }) { index, item ->
-                SeedRateCard(item = item, vm = vm, modifier = Modifier.staggeredAppear(index))
+                SeedRateCard(
+                    item = item,
+                    shape = segmentedCardShape(index, state.seedRates.size, outer = 24.dp, inner = 6.dp),
+                    vm = vm,
+                    modifier = Modifier.staggeredAppear(index),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SeedRateCard(item: SeedRate, vm: MainViewModel, modifier: Modifier = Modifier) {
-    Card(
-        modifier
+private fun SeedRateCard(
+    item: SeedRate,
+    shape: Shape = RoundedCornerShape(22.dp),
+    vm: MainViewModel,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier
             .fillMaxWidth()
             .bouncyClickable { vm.openTorrent(item.torrentId) },
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.bodyMedium,
@@ -1766,13 +1876,17 @@ fun HnrScreen(state: UiState, vm: MainViewModel) {
         else -> LazyColumn(
             state = rememberScrollToTopListState(),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (page.intro.isNotBlank()) {
                 item {
-                    Card(Modifier.staggeredAppear(0)) {
-                        Column(Modifier.padding(14.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth().staggeredAppear(0),
+                    ) {
+                        Column(Modifier.padding(18.dp)) {
                             SectionTitle("Seed To Go")
                             Spacer(Modifier.height(6.dp))
                             Text(
@@ -1815,8 +1929,12 @@ private fun HnrCard(item: HnrItem, state: UiState, vm: MainViewModel, modifier: 
     val busyCoupon = busy == item.torrentId + ":coupon"
     var confirm by remember(item.torrentId) { mutableStateOf("") }
 
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(16.dp)) {
             Text(
                 text = item.title,
                 modifier = Modifier.clickable { vm.openTorrent(item.torrentId) },
@@ -1924,7 +2042,7 @@ fun MyDownloadsScreen(state: UiState, vm: MainViewModel) {
     LazyColumn(
         state = rememberScrollToTopListState(),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item(key = "downloads-head") {
@@ -1969,8 +2087,12 @@ private fun LocalDownloadCard(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier.fillMaxWidth(), shape = shape) {
-        Column(Modifier.padding(12.dp)) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(
                 text = entry.title,
                 style = MaterialTheme.typography.titleSmall,

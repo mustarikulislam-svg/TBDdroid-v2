@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FormatAlignCenter
 import androidx.compose.material.icons.outlined.FormatBold
@@ -69,13 +70,14 @@ fun ConfirmActionDialog(
 ) {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        shape = RoundedCornerShape(28.dp),
+        title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(message, style = MaterialTheme.typography.bodyMedium)
                 if (busy) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ExpressiveLoader(size = 16.dp)
+                        ExpressiveLoader(size = 16.dp, contained = false)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "Sending…",
@@ -90,6 +92,7 @@ fun ConfirmActionDialog(
             Button(
                 onClick = onConfirm,
                 enabled = !busy,
+                shape = TbdPillShape,
                 colors = if (destructive) {
                     ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -101,7 +104,7 @@ fun ConfirmActionDialog(
             ) { Text(confirmLabel) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !busy, shape = TbdPillShape) { Text("Cancel") }
         },
     )
 }
@@ -259,7 +262,7 @@ fun rememberCooldownSeconds(postedAt: Long, windowMillis: Long = 60_000L): Int {
 fun BbPreviewPanel(state: UiState, vm: MainViewModel, modifier: Modifier = Modifier) {
     if (state.bbPreviewLoading) {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            ExpressiveLoader(size = 16.dp)
+            ExpressiveLoader(size = 16.dp, contained = false)
             Spacer(Modifier.width(8.dp))
             Text("Building preview...", style = MaterialTheme.typography.labelSmall)
         }
@@ -267,18 +270,19 @@ fun BbPreviewPanel(state: UiState, vm: MainViewModel, modifier: Modifier = Modif
         state.bbPreview?.let { preview ->
             Surface(
                 modifier = modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "Preview",
                             modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                        TextButton(onClick = vm::dismissBbPreview) { Text("Close") }
+                        TextButton(onClick = vm::dismissBbPreview, shape = TbdPillShape) { Text("Close") }
                     }
                     Text(
                         text = preview.ifBlank { "(empty preview)" },

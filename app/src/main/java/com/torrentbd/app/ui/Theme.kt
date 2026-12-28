@@ -441,19 +441,9 @@ val TbdShapes = Shapes(
 
 val TbdPillShape = RoundedCornerShape(percent = 50)
 
-val TbdHeroShape = RoundedCornerShape(
-    topStart = 36.dp,
-    topEnd = 36.dp,
-    bottomEnd = 36.dp,
-    bottomStart = 12.dp,
-)
+val TbdHeroShape = RoundedCornerShape(28.dp)
 
-val TbdInnerShape = RoundedCornerShape(
-    topStart = 22.dp,
-    topEnd = 22.dp,
-    bottomEnd = 22.dp,
-    bottomStart = 8.dp,
-)
+val TbdInnerShape = RoundedCornerShape(22.dp)
 
 private val BaseTypography = Typography()
 

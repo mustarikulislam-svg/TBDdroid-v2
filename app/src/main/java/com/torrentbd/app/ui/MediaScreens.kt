@@ -25,8 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -73,18 +71,16 @@ fun MediaCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
             .bouncyClickable(onClick = onClick),
-        shape = TbdInnerShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 1.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Row(Modifier.padding(12.dp)) {
+        Row(Modifier.padding(14.dp)) {
             PosterImage(
                 url = item.posterUrl,
                 modifier = Modifier
@@ -93,20 +89,20 @@ fun MediaCard(
                     .clip(RoundedCornerShape(18.dp)),
                 contentDescription = item.title,
             )
-            Spacer(Modifier.width(13.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = listOfNotNull(
                         item.title.takeIf { it.isNotBlank() },
                         item.year.takeIf { it.isNotBlank() }?.let { "($it)" },
                     ).joinToString(" "),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.tnum(),
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (item.rating.isNotBlank()) {
-                    Spacer(Modifier.height(5.dp))
+                    Spacer(Modifier.height(6.dp))
                     Badge(
                         text = "IMDb ${item.rating}",
                         container = MaterialTheme.colorScheme.tertiaryContainer,
@@ -238,8 +234,8 @@ fun DiscoverSection(state: UiState, vm: MainViewModel) {
             else -> LazyColumn(
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
                     Row(
@@ -263,7 +259,7 @@ fun DiscoverSection(state: UiState, vm: MainViewModel) {
                             )
                         }
                         Spacer(Modifier.weight(1f))
-                        if (state.mediaLoading) ExpressiveLoader(size = 18.dp)
+                        if (state.mediaLoading) ExpressiveLoader(size = 18.dp, contained = false)
                     }
                 }
                 itemsIndexed(state.mediaItems, key = { _, item -> item.id }) { index, item ->
@@ -320,27 +316,30 @@ private fun MediaFilterPanel(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.OutlinedTextField(
+            OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text("Title contains") },
                 singleLine = true,
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.weight(1f),
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.OutlinedTextField(
+            OutlinedTextField(
                 value = yearFrom,
                 onValueChange = { yearFrom = it.filter(Char::isDigit).take(4) },
                 label = { Text("Year from") },
                 singleLine = true,
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.weight(1f),
             )
-            androidx.compose.material3.OutlinedTextField(
+            OutlinedTextField(
                 value = yearTo,
                 onValueChange = { yearTo = it.filter(Char::isDigit).take(4) },
                 label = { Text("Year to") },
                 singleLine = true,
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.weight(1f),
             )
         }
@@ -418,8 +417,8 @@ private fun MediaFilterPanel(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onClear) { Text("Reset") }
-            androidx.compose.material3.Button(
+            OutlinedButton(onClick = onClear, shape = TbdPillShape) { Text("Reset") }
+            Button(
                 onClick = {
                     onApply(
                         MediaFilter(
@@ -434,6 +433,7 @@ private fun MediaFilterPanel(
                         ),
                     )
                 },
+                shape = TbdPillShape,
             ) { Text("Apply filters") }
         }
     }
@@ -473,8 +473,8 @@ private fun MediaDetailContent(detail: MediaDetail, state: UiState, vm: MainView
     LazyColumn(
         state = rememberScrollToTopListState(),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "hero") {
             Surface(
@@ -524,7 +524,7 @@ private fun MediaDetailContent(detail: MediaDetail, state: UiState, vm: MainView
                         }
                         Spacer(Modifier.height(10.dp))
                         if (detail.trailerUrl.isNotBlank()) {
-                            androidx.compose.material3.Button(
+                            Button(
                                 onClick = {
                                     view.tickHaptic()
                                     runCatching { uri.openUri(detail.trailerUrl) }
@@ -696,7 +696,7 @@ private fun MediaDetailContent(detail: MediaDetail, state: UiState, vm: MainView
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(2f / 3f)
-                                    .clip(RoundedCornerShape(10.dp)),
+                                    .clip(RoundedCornerShape(16.dp)),
                                 contentDescription = item.title,
                             )
                             Spacer(Modifier.height(4.dp))
@@ -741,9 +741,14 @@ private fun MediaParticipateCard(
     }
     val shown = (rating / 10f).roundToInt().coerceIn(1, 10) * 10
 
-    Card(modifier.fillMaxWidth()) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
@@ -782,6 +787,7 @@ private fun MediaParticipateCard(
                 Button(
                     onClick = { vm.rateMediaTitle(shown) },
                     enabled = busy.isBlank(),
+                    shape = TbdPillShape,
                 ) {
                     if (busy == "media-rate:${detail.id}") {
                         ExpressiveLoader(size = 14.dp, contained = false)
@@ -837,6 +843,7 @@ private fun MediaParticipateCard(
                     )
                 },
                 singleLine = true,
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth(),
                 enabled = busy.isBlank(),
             )
@@ -851,6 +858,7 @@ private fun MediaParticipateCard(
                 Button(
                     onClick = { vm.addMediaToWatchlist(detail.icId, selectedList, newList.trim()) },
                     enabled = busy.isBlank() && (selectedList.isNotBlank() || newList.isNotBlank()),
+                    shape = TbdPillShape,
                 ) {
                     if (busy == "media-wl:${detail.id}") {
                         ExpressiveLoader(size = 14.dp, contained = false)
@@ -922,12 +930,15 @@ private fun MediaTorrentCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier
+    Surface(
+        modifier = modifier
             .fillMaxWidth()
             .bouncyClickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (torrent.type.isNotBlank()) {
                     Badge(torrent.type, MaterialTheme.colorScheme.secondaryContainer)
@@ -941,7 +952,7 @@ private fun MediaTorrentCard(
                     Badge("INTERNAL", MaterialTheme.colorScheme.tertiaryContainer)
                 }
             }
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = torrent.title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -949,7 +960,7 @@ private fun MediaTorrentCard(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(5.dp))
             Text(
                 text = listOfNotNull(
                     torrent.size.takeIf { it.isNotBlank() },
@@ -957,7 +968,7 @@ private fun MediaTorrentCard(
                     "L ${torrent.leechers}",
                     "C ${torrent.completed}",
                 ).joinToString("  ·  "),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.tnum(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (torrent.uploader.isNotBlank() || torrent.added.isNotBlank()) {
@@ -977,19 +988,16 @@ private fun MediaTorrentCard(
 
 @Composable
 private fun MediaDetailCard(title: String, slot: Int, content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.staggeredAppear(slot),
+    Surface(
+        modifier = Modifier.fillMaxWidth().staggeredAppear(slot),
         shape = TbdInnerShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
@@ -1038,8 +1046,8 @@ fun FilmographyScreen(state: UiState, vm: MainViewModel) {
             else -> LazyColumn(
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 itemsIndexed(state.filmographyItems, key = { _, item -> item.id }) { index, item ->
                     MediaCard(
@@ -1158,8 +1166,8 @@ fun WatchlistsScreen(state: UiState, vm: MainViewModel) {
             else -> LazyColumn(
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 state.watchlists.orEmpty().forEachIndexed { listIndex, list ->
                     item(key = "wl-${listIndex}-${list.name}") {
@@ -1215,7 +1223,8 @@ fun WatchlistsScreen(state: UiState, vm: MainViewModel) {
         var privacy by remember { mutableStateOf("private") }
         AlertDialog(
             onDismissRequest = { if (!state.watchlistCreating) showCreate = false },
-            title = { Text("New $label watchlist", fontWeight = FontWeight.SemiBold) },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("New $label watchlist", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -1227,6 +1236,7 @@ fun WatchlistsScreen(state: UiState, vm: MainViewModel) {
                         onValueChange = { name = it },
                         label = { Text("Watchlist name") },
                         singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !state.watchlistCreating,
                     )
@@ -1246,7 +1256,7 @@ fun WatchlistsScreen(state: UiState, vm: MainViewModel) {
                     }
                     if (state.watchlistCreating) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ExpressiveLoader(size = 16.dp)
+                            ExpressiveLoader(size = 16.dp, contained = false)
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "Creating watchlist...",
@@ -1260,12 +1270,14 @@ fun WatchlistsScreen(state: UiState, vm: MainViewModel) {
                 Button(
                     onClick = { vm.createWatchlist(name.trim(), privacy) },
                     enabled = name.isNotBlank() && !state.watchlistCreating,
+                    shape = TbdPillShape,
                 ) { Text(if (state.watchlistCreating) "Creating..." else "Create") }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showCreate = false },
                     enabled = !state.watchlistCreating,
+                    shape = TbdPillShape,
                 ) { Text("Cancel") }
             },
         )
@@ -1329,16 +1341,18 @@ fun FeaturedScreen(state: UiState, vm: MainViewModel) {
             else -> LazyColumn(
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                val itemsList = state.featured.orEmpty()
                 itemsIndexed(
-                    state.featured.orEmpty(),
+                    itemsList,
                     key = { index, item -> "${item.id}-$index" },
                 ) { index, item ->
                     FeaturedRow(
                         item = item,
                         enabled = !state.busy,
+                        shape = segmentedCardShape(index, itemsList.size, outer = 24.dp, inner = 6.dp),
                         onClick = { vm.openTorrent(item.id) },
                         modifier = Modifier.staggeredAppear(index),
                     )
@@ -1352,15 +1366,22 @@ fun FeaturedScreen(state: UiState, vm: MainViewModel) {
 private fun FeaturedRow(
     item: FeaturedTorrent,
     enabled: Boolean,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(22.dp),
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier
+    Surface(
+        modifier = modifier
             .fillMaxWidth()
             .bouncyClickable(enabled = enabled, onClick = onClick),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = item.title,

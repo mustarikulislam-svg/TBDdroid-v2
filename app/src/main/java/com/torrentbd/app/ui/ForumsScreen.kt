@@ -422,6 +422,7 @@ private fun NewTopicDialog(board: ForumBoard, state: UiState, vm: MainViewModel,
     val busy = state.forumReplyPosting
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
+        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 text = "New topic in ${board.title}",
@@ -858,6 +859,7 @@ fun ForumTopicScreen(
         val busy = state.forumActionBusy == "tag:${post.id}"
         AlertDialog(
             onDismissRequest = { if (!busy) tagPost = null },
+            shape = RoundedCornerShape(28.dp),
             title = { Text("Tag users in post", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -898,6 +900,7 @@ fun ForumTopicScreen(
         val busy = state.forumActionBusy == "freport:${post.id}"
         AlertDialog(
             onDismissRequest = { if (!busy) reportPost = null },
+            shape = RoundedCornerShape(28.dp),
             title = { Text("Report post", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

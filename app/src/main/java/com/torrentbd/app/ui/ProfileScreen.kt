@@ -14,15 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -58,7 +57,10 @@ fun ProfileScreen(state: UiState, vm: MainViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                TextButton(onClick = { vm.openUser(state.viewingUserId) }) { Text("Retry") }
+                OutlinedButton(
+                    onClick = { vm.openUser(state.viewingUserId) },
+                    shape = TbdPillShape,
+                ) { Text("Retry") }
             }
 
             else -> MemberProfileContent(member)
@@ -79,28 +81,25 @@ private fun MemberProfileContent(profile: UserProfile) {
             .fillMaxSize()
             .background(scheme.background),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = TbdHeroShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = scheme.surfaceContainer,
-                    contentColor = scheme.onSurface,
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            Surface(
+                modifier = Modifier.fillMaxWidth().staggeredAppear(0),
+                shape = RoundedCornerShape(28.dp),
+                color = scheme.surfaceContainer,
+                contentColor = scheme.onSurface,
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(22.dp),
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    ProfileAvatar(url = profile.avatarUrl, size = 88)
-                    Spacer(Modifier.height(12.dp))
+                    ProfileAvatar(url = profile.avatarUrl, size = 92)
+                    Spacer(Modifier.height(14.dp))
                     Text(
                         text = profile.username.ifBlank { "Member" },
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = scheme.onSurface,
                     )
                     if (profile.rank.isNotBlank()) {
@@ -112,9 +111,9 @@ private fun MemberProfileContent(profile: UserProfile) {
                         ) {
                             Text(
                                 text = profile.rank,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
                     }
@@ -124,44 +123,55 @@ private fun MemberProfileContent(profile: UserProfile) {
         val details = (profile.rows + profile.extra).distinctBy { it.first }
         if (details.isNotEmpty()) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = TbdInnerShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = scheme.surfaceContainerLow,
-                        contentColor = scheme.onSurface,
-                    ),
+                Column(
+                    modifier = Modifier.fillMaxWidth().staggeredAppear(1),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        details.forEach { (label, value) ->
-                            Row(verticalAlignment = Alignment.Top) {
+                    details.forEachIndexed { index, (label, value) ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = segmentedCardShape(index, details.size, outer = 24.dp, inner = 6.dp),
+                            color = scheme.surfaceContainer,
+                            contentColor = scheme.onSurface,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
                                 Text(
                                     text = label,
-                                    modifier = Modifier.width(120.dp),
+                                    modifier = Modifier.width(124.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = scheme.onSurfaceVariant,
                                 )
                                 Text(
                                     text = value,
                                     modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMedium.tnum(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = scheme.onSurface,
                                 )
                             }
                         }
                     }
                 }
             }
-        } else if (!profile.avatarUrl.isNullOrBlank() || profile.username.isNotBlank()) {
+        } else if (profile.avatarUrl.isNotBlank() || profile.username.isNotBlank()) {
             item {
-                Text(
-                    text = "This member has not shared any public profile details.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                )
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = scheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "This member has not shared any public profile details.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(20.dp),
+                    )
+                }
             }
         }
     }

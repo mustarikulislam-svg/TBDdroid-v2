@@ -12,17 +12,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +55,7 @@ fun ReferenceScreen(state: UiState, vm: MainViewModel) {
                 onValueChange = vm::setReferenceQuery,
                 placeholder = { Text("Search FAQ") },
                 singleLine = true,
+                shape = TbdPillShape,
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.referenceQuery.isNotBlank()) {
@@ -63,7 +65,7 @@ fun ReferenceScreen(state: UiState, vm: MainViewModel) {
                     }
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
 
@@ -91,8 +93,8 @@ fun ReferenceScreen(state: UiState, vm: MainViewModel) {
                 LazyColumn(
                     state = rememberScrollToTopListState(),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -114,7 +116,7 @@ fun ReferenceScreen(state: UiState, vm: MainViewModel) {
                                 Spacer(Modifier.width(6.dp))
                             }
                             if (state.referenceLoading) {
-                                ExpressiveLoader(size = 18.dp)
+                                ExpressiveLoader(size = 18.dp, contained = false)
                             } else {
                                 TextButton(onClick = vm::retryReference) { Text("Refresh") }
                             }
@@ -138,6 +140,7 @@ fun ReferenceScreen(state: UiState, vm: MainViewModel) {
                                 section = section,
                                 kind = kind,
                                 index = index,
+                                total = sections.size,
                                 onOpen = {
                                     when {
                                         section.url.isNotBlank() -> vm.openReferenceArticle(
@@ -167,20 +170,25 @@ private fun ReferenceSectionCard(
     section: ReferenceSection,
     kind: Tbd.ReferenceKind,
     index: Int,
+    total: Int,
     onOpen: () -> Unit,
 ) {
     val openable = section.url.isNotBlank() || section.body.length > 260
-    Card(
-        Modifier
+    val shape = segmentedCardShape(index, total, outer = 24.dp, inner = 6.dp)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier
             .fillMaxWidth()
             .staggeredAppear(index)
             .then(if (openable) Modifier.bouncyClickable(onClick = onOpen) else Modifier),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Text(
                 text = section.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
             )
             if (section.body.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
@@ -193,11 +201,12 @@ private fun ReferenceSectionCard(
                 )
             }
             if (openable) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = if (section.url.isNotBlank()) "Read full ${kind.label.lowercase()} entry →"
                     else "Read more →",
                     style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -227,30 +236,34 @@ fun ReferenceArticleScreen(state: UiState, vm: MainViewModel) {
         else -> LazyColumn(
             state = rememberScrollToTopListState(),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 Text(
                     text = article.title.ifBlank { overlay?.title.orEmpty() },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
                 )
                 if (state.referenceArticleOffline) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(6.dp))
                     OfflineChip()
                 }
                 if (state.referenceArticleLoading) {
-                    Spacer(Modifier.height(4.dp))
-                    ExpressiveLoader(size = 16.dp)
+                    Spacer(Modifier.height(6.dp))
+                    ExpressiveLoader(size = 16.dp, contained = false)
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
                     SelectionContainer {
                         Text(
                             text = article.body.ifBlank { "No text was found for this entry." },
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(18.dp),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -285,20 +298,24 @@ fun UserClassesScreen(state: UiState, vm: MainViewModel) {
             LazyColumn(
                 state = rememberScrollToTopListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 item {
-                    Card(Modifier.staggeredAppear(0)) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).staggeredAppear(0),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            modifier = Modifier.fillMaxWidth().padding(18.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = "User classes",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                 )
                                 if (ownRank.isNotBlank()) {
                                     Text(
@@ -308,7 +325,7 @@ fun UserClassesScreen(state: UiState, vm: MainViewModel) {
                                     )
                                 }
                             }
-                            OutlinedButton(onClick = vm::openSeedbonus) { Text("Bonus shop") }
+                            OutlinedButton(onClick = vm::openSeedbonus, shape = TbdPillShape) { Text("Bonus shop") }
                         }
                     }
                 }
@@ -325,7 +342,7 @@ fun UserClassesScreen(state: UiState, vm: MainViewModel) {
                         classes,
                         key = { index, item -> "class-$index-${item.name.lowercase()}" },
                     ) { index, item ->
-                        UserClassCard(item = item, ownRank = ownRank, index = index)
+                        UserClassCard(item = item, ownRank = ownRank, index = index, total = classes.size)
                     }
                 }
             }
@@ -334,14 +351,19 @@ fun UserClassesScreen(state: UiState, vm: MainViewModel) {
 }
 
 @Composable
-private fun UserClassCard(item: UserClassInfo, ownRank: String, index: Int) {
+private fun UserClassCard(item: UserClassInfo, ownRank: String, index: Int, total: Int) {
     val isOwn = ownRank.isNotBlank() && (
         item.name.equals(ownRank, ignoreCase = true) ||
             ownRank.contains(item.name, ignoreCase = true) ||
             item.name.contains(ownRank, ignoreCase = true)
         )
-    Card(Modifier.fillMaxWidth().staggeredAppear(index)) {
-        Column(Modifier.padding(12.dp)) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().staggeredAppear(index),
+        shape = segmentedCardShape(index, total, outer = 24.dp, inner = 6.dp),
+        color = if (isOwn) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        else MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = item.name,
@@ -416,23 +438,27 @@ fun TeamsScreen(state: UiState, vm: MainViewModel) {
         else -> LazyColumn(
             state = rememberScrollToTopListState(),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(
                 teams,
                 key = { index, team -> "team-$index-${team.name.lowercase()}" },
             ) { index, team ->
-                TeamCard(team = team, index = index)
+                TeamCard(team = team, index = index, total = teams.size)
             }
         }
     }
 }
 
 @Composable
-private fun TeamCard(team: TeamInfo, index: Int) {
-    Card(Modifier.fillMaxWidth().staggeredAppear(index)) {
-        Column(Modifier.padding(12.dp)) {
+private fun TeamCard(team: TeamInfo, index: Int, total: Int) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().staggeredAppear(index),
+        shape = segmentedCardShape(index, total, outer = 24.dp, inner = 6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Text(
                 text = team.name,
                 style = MaterialTheme.typography.bodyLarge,

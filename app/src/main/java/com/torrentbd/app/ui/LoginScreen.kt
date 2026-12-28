@@ -210,7 +210,7 @@ fun LoginScreen(state: UiState, vm: MainViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (state.verifying) {
-                    ExpressiveLoader(size = 24.dp)
+                    ExpressiveLoader(size = 24.dp, contained = false)
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "Verifying sign-in…",
