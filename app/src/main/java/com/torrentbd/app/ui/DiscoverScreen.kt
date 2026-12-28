@@ -1321,9 +1321,10 @@ fun DiscoverTorrentListRow(
 
 /** M3 Expressive morphing pill-to-circle download icon button with spring press bounce. */
 @Composable
-private fun ExpressiveDownloadButton(
+internal fun ExpressiveDownloadButton(
     downloading: Boolean,
     size: androidx.compose.ui.unit.Dp,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1331,16 +1332,25 @@ private fun ExpressiveDownloadButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
+        targetValue = if (pressed && enabled) 0.90f else 1f,
         animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMedium),
         label = "dlScale",
     )
     val corner by animateDpAsState(
-        targetValue = if (pressed || downloading) size / 2f else 14.dp,
+        targetValue = if ((pressed && enabled) || downloading) size / 2f else 14.dp,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
         label = "dlCorner",
     )
     val shape = RoundedCornerShape(corner)
+    val bgColor = when {
+        downloading -> scheme.primaryContainer
+        !enabled -> scheme.onSurface.copy(alpha = 0.12f)
+        else -> scheme.primary
+    }
+    val iconTint = when {
+        !enabled && !downloading -> scheme.onSurface.copy(alpha = 0.38f)
+        else -> scheme.onPrimary
+    }
     Box(
         modifier = Modifier
             .size(size)
@@ -1349,11 +1359,11 @@ private fun ExpressiveDownloadButton(
                 scaleY = scale
             }
             .clip(shape)
-            .background(if (downloading) scheme.primaryContainer else scheme.primary)
+            .background(bgColor)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                enabled = !downloading,
+                enabled = enabled && !downloading,
             ) {
                 view.confirmHaptic()
                 onClick()
@@ -1366,7 +1376,7 @@ private fun ExpressiveDownloadButton(
             Icon(
                 imageVector = Icons.Outlined.Download,
                 contentDescription = "Download",
-                tint = scheme.onPrimary,
+                tint = iconTint,
                 modifier = Modifier.size(size * 0.46f),
             )
         }
