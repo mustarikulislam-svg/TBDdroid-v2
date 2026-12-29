@@ -85,7 +85,7 @@ jobs:
           if [ -z "${VERSION:-}" ] && [ -f "package.json" ]; then
             VERSION="$(node -p "require('./package.json').version")"
           fi
-          VERSION="${VERSION:-1.0.5}"
+          VERSION="${VERSION:-1.1.1}"
           if [[ "${GITHUB_REF_NAME}" == v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           fi
@@ -299,6 +299,13 @@ jobs:
           out = pathlib.Path("release-artifacts") / "update.json"
           out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
           print("Generated", out)
+          notes_path = pathlib.Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "release-notes.md"
+          if changelog:
+              notes_body = "## What's new in " + tag + "\n\n" + "\n".join(f"- {line}" for line in changelog) + "\n"
+              notes_path.write_text(notes_body, encoding="utf-8")
+              print("Generated", notes_path)
+          elif notes_path.exists():
+              notes_path.unlink()
           PYEOF
 
       - name: Publish signed APK to GitHub Release
@@ -308,11 +315,30 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --target "$GITHUB_SHA" \
-              --title "TBD Flow ${VERSION}" \
-              --generate-notes
+            echo "Creating new GitHub Release $TAG..."
+            if [ -f "$NOTES_FILE" ]; then
+              gh release create "$TAG" \
+                --target "$GITHUB_SHA" \
+                --title "TBD Flow ${VERSION}" \
+                --notes-file "$NOTES_FILE" \
+                --latest
+            else
+              gh release create "$TAG" \
+                --target "$GITHUB_SHA" \
+                --title "TBD Flow ${VERSION}" \
+                --generate-notes \
+                --latest
+            fi
+          else
+            echo "Release $TAG already exists — updating release assets and notes..."
+            if [ -f "$NOTES_FILE" ]; then
+              gh release edit "$TAG" \
+                --title "TBD Flow ${VERSION}" \
+                --notes-file "$NOTES_FILE" \
+                --latest
+            fi
           fi
           gh release upload "$TAG" release-artifacts/* --clobber
 

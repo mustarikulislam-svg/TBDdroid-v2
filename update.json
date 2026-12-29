@@ -1,19 +1,18 @@
 {
-  "version": "1.1.0",
-  "tag": "v1.1.0",
-  "publishedAt": "2026-12-27",
-  "url": "https://github.com/mustarikulislam-svg/TBDdroid-v2/releases/tag/v1.1.0",
-  "apkName": "TBD-Flow-1.1.0.apk",
-  "apkUrl": "https://github.com/mustarikulislam-svg/TBDdroid-v2/releases/download/v1.1.0/TBD-Flow-1.1.0.apk",
+  "version": "1.1.1",
+  "tag": "v1.1.1",
+  "publishedAt": "2026-12-28",
+  "url": "https://github.com/mustarikulislam-svg/TBDdroid-v2/releases/tag/v1.1.1",
+  "apkName": "TBD-Flow-1.1.1.apk",
+  "apkUrl": "https://github.com/mustarikulislam-svg/TBDdroid-v2/releases/download/v1.1.1/TBD-Flow-1.1.1.apk",
   "apkSize": 0,
   "changelog": [
-    "New Material 3 Expressive upgrade: corner-morphing buttons, organic avatar cutouts, segmented tonal list cards, expandable search bar, frosted floating bars, and tablet Navigation Rail",
-    "True M3 Expressive Split Button for torrent downloads and floating pill BBCode toolbar",
-    "Parallax multi-browse Exclusives carousel with smooth adjacent card scaling",
-    "Dedicated full-screen torrent thumbnail viewer with pinch-zoom, double-tap zoom, drag-to-dismiss, save, copy URL, and fit/fill toggle",
-    "Smooth single-spring torrent sheet dismiss with drag-down handle and synced blur taper",
-    "Clean Expressive update progress bar with zero zebra stripes",
-    "New rate-limit-free update feed with in-app release changelog",
-    "Refreshed TBD app icon (#68B4F4 background, #273D5F mark)"
+    "Modernized legacy screens (Requests, Media, Watchlists, Featured, Bookmarks, Profile, Reference, Seedbonus, History, Activity, HnR) to Material 3 Expressive tonal surfaces and segmented cards",
+    "Fixed dark-mode unreadable green status colors in download history and tracker badges",
+    "Straightened asymmetric card corners and rounded dialogs, text fields, and action buttons to pill shapes",
+    "Switched compact inline spinners to uncontained loaders and improved bottom list padding across screens",
+    "Added tabular numerals for aligned sizes, balances, counts, and stats",
+    "Fixed Gradle compile errors in Common.kt, DiscoverScreen.kt, and SettingsScreen.kt",
+    "Includes all v1.1.0 Material 3 Expressive upgrades: thumbnail lightbox, Download Split Button, floating BBCode toolbar, parallax Exclusives carousel, rate-limit-free update.json feed, and refreshed TBD app icon"
   ]
 }

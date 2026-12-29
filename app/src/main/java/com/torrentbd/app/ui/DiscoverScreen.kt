@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -72,24 +73,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.absoluteValue
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.torrentbd.app.Exclusive
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.Tbd
-import com.torrentbd.app.TbdImages
 import com.torrentbd.app.Torrent
 import com.torrentbd.app.UiState
 import kotlinx.coroutines.delay
@@ -183,11 +178,30 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
         )
     }
 
-    LazyColumn(
-        state = listState,
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background),
+    ) {
+        val widthClass = widthClassFor(maxWidth)
+        val gridColumns = when {
+            maxWidth >= 960.dp -> 3
+            widthClass != WidthClass.COMPACT -> 2
+            else -> 1
+        }
+        val heroEndPeek = when (widthClass) {
+            WidthClass.EXPANDED -> 220.dp
+            WidthClass.MEDIUM -> 110.dp
+            WidthClass.COMPACT -> 24.dp
+        }
+        val heroHeight = when (widthClass) {
+            WidthClass.COMPACT -> 252.dp
+            else -> 284.dp
+        }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -301,7 +315,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(310.dp)
+                        .height(heroHeight)
                         .clip(RoundedCornerShape(32.dp))
                         .background(scheme.surfaceContainer),
                     contentAlignment = Alignment.Center,
@@ -313,7 +327,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(end = if (exclusives.size > 1) 20.dp else 0.dp),
+                        contentPadding = PaddingValues(end = if (exclusives.size > 1) heroEndPeek else 0.dp),
                         pageSpacing = 12.dp,
                     ) { page ->
                         val item = exclusives[page]
@@ -332,7 +346,7 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                         ) {
                             ExclusiveHeroCard(
                                 item = item,
-                                dataSaver = dataSaver,
+                                cardHeight = heroHeight,
                                 onOpen = {
                                     view.detentHaptic()
                                     vm.openTorrent(item.id)
@@ -678,19 +692,50 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
                 }
             }
         } else if (gridMode) {
-            items(state.homeTorrents, key = { "g-${it.id}" }) { torrent ->
-                val resolvedPoster = torrent.posterUrl.ifBlank { state.posterCache[torrent.id].orEmpty() }
-                val isBookmarked = torrent.id in state.bookmarkedIds
-                DiscoverTorrentCard(
-                    torrent = torrent,
-                    posterUrl = resolvedPoster,
-                    bookmarked = isBookmarked,
-                    bookmarkBusy = state.actionBusy == "bookmark:${torrent.id}",
-                    downloading = state.downloadingId == torrent.id,
-                    onOpen = { vm.openTorrent(torrent.id) },
-                    onToggleBookmark = { vm.toggleTorrentBookmark(torrent.id, !isBookmarked) },
-                    onDownload = { vm.download(torrent.id, torrent.title) },
-                )
+            if (gridColumns <= 1) {
+                items(state.homeTorrents, key = { "g-${it.id}" }) { torrent ->
+                    val resolvedPoster = torrent.posterUrl.ifBlank { state.posterCache[torrent.id].orEmpty() }
+                    val isBookmarked = torrent.id in state.bookmarkedIds
+                    DiscoverTorrentCard(
+                        torrent = torrent,
+                        posterUrl = resolvedPoster,
+                        bookmarked = isBookmarked,
+                        bookmarkBusy = state.actionBusy == "bookmark:${torrent.id}",
+                        downloading = state.downloadingId == torrent.id,
+                        onOpen = { vm.openTorrent(torrent.id) },
+                        onToggleBookmark = { vm.toggleTorrentBookmark(torrent.id, !isBookmarked) },
+                        onDownload = { vm.download(torrent.id, torrent.title) },
+                    )
+                }
+            } else {
+                val rows = state.homeTorrents.chunked(gridColumns)
+                items(rows, key = { row -> "gr-${row.first().id}" }) { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        row.forEach { torrent ->
+                            val resolvedPoster = torrent.posterUrl.ifBlank { state.posterCache[torrent.id].orEmpty() }
+                            val isBookmarked = torrent.id in state.bookmarkedIds
+                            Box(modifier = Modifier.weight(1f)) {
+                                DiscoverTorrentCard(
+                                    torrent = torrent,
+                                    posterUrl = resolvedPoster,
+                                    bookmarked = isBookmarked,
+                                    bookmarkBusy = state.actionBusy == "bookmark:${torrent.id}",
+                                    downloading = state.downloadingId == torrent.id,
+                                    onOpen = { vm.openTorrent(torrent.id) },
+                                    onToggleBookmark = { vm.toggleTorrentBookmark(torrent.id, !isBookmarked) },
+                                    onDownload = { vm.download(torrent.id, torrent.title) },
+                                )
+                            }
+                        }
+                        repeat(gridColumns - row.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         } else {
             item("listContainer") {
@@ -752,146 +797,143 @@ fun DiscoverScreen(state: UiState, vm: MainViewModel) {
             }
         }
     }
+    }
 }
 
 @Composable
 private fun ExclusiveHeroCard(
     item: Exclusive,
-    dataSaver: Boolean,
+    cardHeight: androidx.compose.ui.unit.Dp,
     onOpen: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val posterWidth = (cardHeight - 36.dp) * (2f / 3f)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(340.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(scheme.surfaceContainer)
+            .height(cardHeight)
+            .clip(RoundedCornerShape(30.dp))
             .clickable(onClick = onOpen),
     ) {
-        if (!dataSaver && item.posterUrl.isNotBlank()) {
-            val context = LocalContext.current
-            val request = remember(context, item.posterUrl) {
-                ImageRequest.Builder(context)
-                    .data(item.posterUrl)
-                    .crossfade(true)
-                    .build()
-            }
-            AsyncImage(
-                model = request,
-                imageLoader = TbdImages.loader(context),
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            ExpressiveCategoryPoster(
-                category = "Exclusive",
-                seedKey = item.id.ifBlank { item.title },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.10f),
-                        0.45f to Color.Black.copy(alpha = 0.35f),
-                        1f to Color.Black.copy(alpha = 0.85f),
-                    ),
-                ),
+        BlurredPosterBackdrop(
+            url = item.posterUrl,
+            category = "Exclusive",
+            seedKey = item.id.ifBlank { item.title },
+            scrimAlphaTop = 0.28f,
+            scrimAlphaMid = 0.50f,
+            scrimAlphaBottom = 0.88f,
+            modifier = Modifier.fillMaxSize(),
         )
 
         Row(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .fillMaxSize()
+                .padding(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            AdaptivePosterFrame(
+                url = item.posterUrl,
+                category = "Exclusive",
+                seedKey = item.id.ifBlank { item.title },
+                contentDescription = item.title,
+                shape = RoundedCornerShape(18.dp),
+                targetRatio = PosterAspect.PORTRAIT.ratio,
+                rimHighlight = true,
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.40f))
-                    .clickable(onClick = onPrev),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ChevronLeft,
-                    contentDescription = "Previous",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.40f))
-                    .clickable(onClick = onNext),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = "Next",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
+                    .width(posterWidth)
+                    .aspectRatio(PosterAspect.PORTRAIT.ratio),
+            )
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = "EXCLUSIVE · ${item.size}",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color(0xFFFFD49E),
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .weight(1f)
+                    .fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = "${item.seeders} seeders · ${item.leechers} leechers",
-                    style = MaterialTheme.typography.labelMedium.tnum(),
-                    color = Color.White.copy(alpha = 0.90f),
-                )
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.36f))
+                            .clickable(onClick = onPrev),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronLeft,
+                            contentDescription = "Previous",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.36f))
+                            .clickable(onClick = onNext),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = "Next",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Open release",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        text = buildString {
+                            append("EXCLUSIVE")
+                            if (item.size.isNotBlank()) append(" · ${item.size}")
+                        },
+                        style = MaterialTheme.typography.labelSmall.tnum(),
+                        color = Color(0xFFFFD49E),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = Color.White,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Icon(
-                        imageVector = Icons.Outlined.NorthEast,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
+                    Text(
+                        text = "${item.seeders} S · ${item.leechers} L",
+                        style = MaterialTheme.typography.labelMedium.tnum(),
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 1,
                     )
+                    Row(
+                        modifier = Modifier.padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Open release",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.NorthEast,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
                 }
             }
         }
@@ -1014,12 +1056,24 @@ fun DiscoverTorrentCard(
     val scheme = MaterialTheme.colorScheme
     val sem = LocalSemanticColors.current
     val view = LocalView.current
+    val posterAspect = resolvePosterAspect(torrent.category)
+    val thumbHeight = 148.dp
+    val thumbWidth = when (posterAspect) {
+        PosterAspect.PORTRAIT -> 98.dp
+        PosterAspect.SQUARE -> 112.dp
+        PosterAspect.LANDSCAPE -> 124.dp
+    }
+    val thumbHeightResolved = when (posterAspect) {
+        PosterAspect.PORTRAIT -> thumbHeight
+        PosterAspect.SQUARE -> 112.dp
+        PosterAspect.LANDSCAPE -> 96.dp
+    }
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(26.dp),
         color = scheme.surfaceContainerLowest,
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(28.dp))
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.24f), RoundedCornerShape(26.dp))
             .clickable {
                 view.tickHaptic()
                 onOpen()
@@ -1029,83 +1083,88 @@ fun DiscoverTorrentCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 20.dp, bottomEnd = 20.dp)),
+                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 20.dp, bottomEnd = 20.dp)),
             ) {
-                ExpressiveCategoryPoster(
+                BlurredPosterBackdrop(
+                    url = posterUrl,
                     category = torrent.category,
                     seedKey = torrent.id.ifBlank { torrent.title },
-                    modifier = Modifier.fillMaxSize(),
+                    scrimAlphaTop = 0.26f,
+                    scrimAlphaMid = 0.48f,
+                    scrimAlphaBottom = 0.84f,
+                    modifier = Modifier.matchParentSize(),
                 )
-                if (posterUrl.isNotBlank() && !LocalDataSaver.current) {
-                    val context = LocalContext.current
-                    val request = remember(context, posterUrl) {
-                        ImageRequest.Builder(context)
-                            .data(posterUrl)
-                            .crossfade(true)
-                            .build()
-                    }
-                    AsyncImage(
-                        model = request,
-                        imageLoader = TbdImages.loader(context),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AdaptivePosterFrame(
+                        url = posterUrl,
+                        category = torrent.category,
+                        seedKey = torrent.id.ifBlank { torrent.title },
                         contentDescription = torrent.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(16.dp),
+                        targetRatio = posterAspect.ratio,
+                        rimHighlight = true,
+                        modifier = Modifier.size(width = thumbWidth, height = thumbHeightResolved),
                     )
-                }
-                if (torrent.freeleech) {
-                    Surface(
-                        shape = TbdPillShape,
-                        color = scheme.tertiaryContainer.copy(alpha = 0.94f),
-                        contentColor = scheme.onTertiaryContainer,
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(12.dp),
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = "Freeleech",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
+                        if (torrent.freeleech) {
+                            Surface(
+                                shape = TbdPillShape,
+                                color = scheme.tertiaryContainer.copy(alpha = 0.94f),
+                                contentColor = scheme.onTertiaryContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = "Freeleech",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
                         }
+                        Text(
+                            text = buildString {
+                                append(torrent.category.ifBlank { "Release" })
+                                if (torrent.added.isNotBlank()) append(" · ${torrent.added}")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = torrent.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = buildString {
-                            append(torrent.category.ifBlank { "Release" })
-                            if (torrent.added.isNotBlank()) append(" · ${torrent.added}")
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (torrent.freeleech) scheme.tertiary else scheme.primary,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                Text(
-                    text = torrent.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.30f))
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1191,6 +1250,9 @@ fun DiscoverTorrentListRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val view = LocalView.current
+    val posterAspect = resolvePosterAspect(torrent.category)
+    val rowThumbHeight = 84.dp
+    val rowThumbWidth = rowThumbnailWidth(rowThumbHeight, posterAspect)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1198,57 +1260,41 @@ fun DiscoverTorrentListRow(
                 view.tickHaptic()
                 onOpen()
             }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 84.dp, height = 60.dp)
-                .clip(RoundedCornerShape(16.dp)),
-        ) {
-            ExpressiveCategoryPoster(
-                category = torrent.category,
-                seedKey = torrent.id.ifBlank { torrent.title },
-                compact = true,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (posterUrl.isNotBlank() && !LocalDataSaver.current) {
-                val context = LocalContext.current
-                val request = remember(context, posterUrl) {
-                    ImageRequest.Builder(context)
-                        .data(posterUrl)
-                        .crossfade(true)
-                        .build()
+        AdaptivePosterFrame(
+            url = posterUrl,
+            category = torrent.category,
+            seedKey = torrent.id.ifBlank { torrent.title },
+            contentDescription = torrent.title,
+            shape = RoundedCornerShape(14.dp),
+            targetRatio = posterAspect.ratio,
+            compact = true,
+            modifier = Modifier.size(width = rowThumbWidth, height = rowThumbHeight),
+            overlay = if (torrent.freeleech) {
+                {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(4.dp)
+                            .clip(TbdPillShape)
+                            .background(scheme.tertiaryContainer.copy(alpha = 0.94f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "FL",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = scheme.onTertiaryContainer,
+                        )
+                    }
                 }
-                AsyncImage(
-                    model = request,
-                    imageLoader = TbdImages.loader(context),
-                    contentDescription = torrent.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            if (torrent.freeleech) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(4.dp)
-                        .clip(TbdPillShape)
-                        .background(scheme.tertiaryContainer.copy(alpha = 0.94f))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "FL",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = scheme.onTertiaryContainer,
-                    )
-                }
-            }
-        }
+            } else null,
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -1269,7 +1315,7 @@ fun DiscoverTorrentListRow(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = scheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(

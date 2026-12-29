@@ -3,6 +3,7 @@ package com.torrentbd.app.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -81,13 +82,16 @@ fun MediaCard(
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(Modifier.padding(14.dp)) {
-            PosterImage(
+            AdaptivePosterFrame(
                 url = item.posterUrl,
-                modifier = Modifier
-                    .width(86.dp)
-                    .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(18.dp)),
+                category = if (item.kind == Tbd.MediaKind.TV) "TV" else "Movies",
+                seedKey = item.id.ifBlank { item.title },
                 contentDescription = item.title,
+                shape = RoundedCornerShape(18.dp),
+                targetRatio = PosterAspect.PORTRAIT.ratio,
+                modifier = Modifier
+                    .width(88.dp)
+                    .aspectRatio(PosterAspect.PORTRAIT.ratio),
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -231,58 +235,89 @@ fun DiscoverSection(state: UiState, vm: MainViewModel) {
                 ) { Text("Retry") }
             }
 
-            else -> LazyColumn(
-                state = rememberScrollToTopListState(),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            shape = TbdPillShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val columns = when {
+                    maxWidth >= 960.dp -> 3
+                    maxWidth >= 600.dp -> 2
+                    else -> 1
+                }
+                LazyColumn(
+                    state = rememberScrollToTopListState(),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = listOfNotNull(
-                                    state.mediaTitle.takeIf { it.isNotBlank() },
-                                    "page ${state.mediaPage}",
-                                    "${state.mediaItems.size} titles",
-                                ).joinToString(" · "),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
+                            Surface(
+                                shape = TbdPillShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ) {
+                                Text(
+                                    text = listOfNotNull(
+                                        state.mediaTitle.takeIf { it.isNotBlank() },
+                                        "page ${state.mediaPage}",
+                                        "${state.mediaItems.size} titles",
+                                    ).joinToString(" · "),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (state.mediaLoading) ExpressiveLoader(size = 18.dp, contained = false)
+                        }
+                    }
+                    if (columns <= 1) {
+                        itemsIndexed(state.mediaItems, key = { _, item -> item.id }) { index, item ->
+                            MediaCard(
+                                item = item,
+                                onClick = { vm.openMediaDetail(kind, item.id) },
+                                modifier = Modifier.staggeredAppear(index),
                             )
                         }
-                        Spacer(Modifier.weight(1f))
-                        if (state.mediaLoading) ExpressiveLoader(size = 18.dp, contained = false)
+                    } else {
+                        val rows = state.mediaItems.chunked(columns)
+                        itemsIndexed(rows, key = { _, row -> "mr-${row.first().id}" }) { rowIndex, row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                row.forEach { item ->
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        MediaCard(
+                                            item = item,
+                                            onClick = { vm.openMediaDetail(kind, item.id) },
+                                            modifier = Modifier.staggeredAppear(rowIndex),
+                                        )
+                                    }
+                                }
+                                repeat(columns - row.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
-                }
-                itemsIndexed(state.mediaItems, key = { _, item -> item.id }) { index, item ->
-                    MediaCard(
-                        item = item,
-                        onClick = { vm.openMediaDetail(kind, item.id) },
-                        modifier = Modifier.staggeredAppear(index),
-                    )
-                }
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(
-                            onClick = {
-                                view.tickHaptic()
-                                vm.loadMedia(reset = false)
-                            },
-                            enabled = state.mediaHasNext && !state.mediaLoading,
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(if (state.mediaHasNext) "Load next page" else "End of list")
+                            TextButton(
+                                onClick = {
+                                    view.tickHaptic()
+                                    vm.loadMedia(reset = false)
+                                },
+                                enabled = state.mediaHasNext && !state.mediaLoading,
+                            ) {
+                                Text(if (state.mediaHasNext) "Load next page" else "End of list")
+                            }
                         }
                     }
                 }
@@ -488,13 +523,16 @@ private fun MediaDetailContent(detail: MediaDetail, state: UiState, vm: MainView
             ) {
                 Row(Modifier.fillMaxWidth().padding(14.dp)) {
                     if (detail.posterUrl.isNotBlank()) {
-                        PosterImage(
+                        AdaptivePosterFrame(
                             url = detail.posterUrl,
-                            modifier = Modifier
-                                .width(112.dp)
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(22.dp)),
+                            category = if (detail.kind == Tbd.MediaKind.TV) "TV" else "Movies",
+                            seedKey = detail.id.ifBlank { detail.title },
                             contentDescription = detail.title,
+                            shape = RoundedCornerShape(20.dp),
+                            targetRatio = PosterAspect.PORTRAIT.ratio,
+                            modifier = Modifier
+                                .width(118.dp)
+                                .aspectRatio(PosterAspect.PORTRAIT.ratio),
                         )
                         Spacer(Modifier.width(14.dp))
                     }
@@ -691,13 +729,16 @@ private fun MediaDetailContent(detail: MediaDetail, state: UiState, vm: MainView
                                     vm.openMediaDetail(detail.kind, item.id)
                                 },
                         ) {
-                            PosterImage(
+                            AdaptivePosterFrame(
                                 url = item.posterUrl,
+                                category = if (detail.kind == Tbd.MediaKind.TV) "TV" else "Movies",
+                                seedKey = item.id.ifBlank { item.title },
+                                contentDescription = item.title,
+                                shape = RoundedCornerShape(16.dp),
+                                targetRatio = PosterAspect.PORTRAIT.ratio,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .aspectRatio(2f / 3f)
-                                    .clip(RoundedCornerShape(16.dp)),
-                                contentDescription = item.title,
+                                    .aspectRatio(PosterAspect.PORTRAIT.ratio),
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -1043,31 +1084,64 @@ fun FilmographyScreen(state: UiState, vm: MainViewModel) {
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(onClick = { vm.loadFilmography(reset = true) }) { Text("Retry") }
             }
-            else -> LazyColumn(
-                state = rememberScrollToTopListState(),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                itemsIndexed(state.filmographyItems, key = { _, item -> item.id }) { index, item ->
-                    MediaCard(
-                        item = item,
-                        onClick = {
-                            vm.openMediaDetail(item.kind, item.id, keepFilmography = true)
-                        },
-                        modifier = Modifier.staggeredAppear(index),
-                    )
+            else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val columns = when {
+                    maxWidth >= 960.dp -> 3
+                    maxWidth >= 600.dp -> 2
+                    else -> 1
                 }
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        TextButton(
-                            onClick = { vm.loadFilmography(reset = false) },
-                            enabled = state.filmographyHasNext && !state.filmographyLoading,
+                LazyColumn(
+                    state = rememberScrollToTopListState(),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (columns <= 1) {
+                        itemsIndexed(state.filmographyItems, key = { _, item -> item.id }) { index, item ->
+                            MediaCard(
+                                item = item,
+                                onClick = {
+                                    vm.openMediaDetail(item.kind, item.id, keepFilmography = true)
+                                },
+                                modifier = Modifier.staggeredAppear(index),
+                            )
+                        }
+                    } else {
+                        val rows = state.filmographyItems.chunked(columns)
+                        itemsIndexed(rows, key = { _, row -> "fr-${row.first().id}" }) { rowIndex, row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                row.forEach { item ->
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        MediaCard(
+                                            item = item,
+                                            onClick = {
+                                                vm.openMediaDetail(item.kind, item.id, keepFilmography = true)
+                                            },
+                                            modifier = Modifier.staggeredAppear(rowIndex),
+                                        )
+                                    }
+                                }
+                                repeat(columns - row.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
                         ) {
-                            Text(if (state.filmographyHasNext) "Load next page" else "End of list")
+                            TextButton(
+                                onClick = { vm.loadFilmography(reset = false) },
+                                enabled = state.filmographyHasNext && !state.filmographyLoading,
+                            ) {
+                                Text(if (state.filmographyHasNext) "Load next page" else "End of list")
+                            }
                         }
                     }
                 }

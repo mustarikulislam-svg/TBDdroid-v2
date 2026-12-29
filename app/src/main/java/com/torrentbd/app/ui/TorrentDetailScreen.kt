@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -369,7 +370,7 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // 1. Clean 16:9 Poster Thumbnail (matches preview screenshot)
+        // 1. Cinematic blurred-backdrop hero with crisp uncropped adaptive 2:3 poster
         item(key = "hero-artwork") {
             Column(
                 modifier = Modifier
@@ -377,100 +378,224 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                     .staggeredAppear(nextSlot()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Box(
+                val posterAspect = resolvePosterAspect(categoryStat.orEmpty())
+                val posterShape = RoundedCornerShape(18.dp)
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(scheme.surfaceContainer)
+                        .clip(RoundedCornerShape(26.dp))
                         .clickable(enabled = resolvedPoster.isNotBlank()) {
                             view.detentHaptic()
                             posterViewerOpen = true
                         },
                 ) {
-                    ExpressiveCategoryPoster(
+                    val splitHero = maxWidth >= 520.dp
+                    BlurredPosterBackdrop(
+                        url = resolvedPoster,
                         category = categoryStat.orEmpty(),
                         seedKey = detail.id.ifBlank { detail.title },
-                        modifier = Modifier.fillMaxSize(),
+                        scrimAlphaTop = 0.24f,
+                        scrimAlphaMid = 0.44f,
+                        scrimAlphaBottom = 0.86f,
+                        modifier = Modifier.matchParentSize(),
                     )
-                    if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
-                        val context = LocalContext.current
-                        val request = remember(context, resolvedPoster) {
-                            ImageRequest.Builder(context)
-                                .data(resolvedPoster)
-                                .crossfade(true)
-                                .build()
+
+                    if (splitHero) {
+                        val heroThumbH = when (posterAspect) {
+                            PosterAspect.PORTRAIT -> 240.dp
+                            PosterAspect.SQUARE -> 196.dp
+                            PosterAspect.LANDSCAPE -> 172.dp
                         }
-                        AsyncImage(
-                            model = request,
-                            imageLoader = TbdImages.loader(context),
-                            contentDescription = detail.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    if (resolvedPoster.isNotBlank()) {
-                        Surface(
-                            shape = TbdPillShape,
-                            color = Color.Black.copy(alpha = 0.52f),
-                            contentColor = Color.White,
+                        val heroThumbW = when (posterAspect) {
+                            PosterAspect.PORTRAIT -> 160.dp
+                            PosterAspect.SQUARE -> 196.dp
+                            PosterAspect.LANDSCAPE -> 228.dp
+                        }
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(10.dp),
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            AdaptivePosterFrame(
+                                url = resolvedPoster,
+                                category = categoryStat.orEmpty(),
+                                seedKey = detail.id.ifBlank { detail.title },
+                                contentDescription = detail.title,
+                                shape = posterShape,
+                                targetRatio = posterAspect.ratio,
+                                rimHighlight = true,
+                                modifier = Modifier.size(width = heroThumbW, height = heroThumbH),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Fullscreen,
-                                    contentDescription = "View full thumbnail",
-                                    modifier = Modifier.size(15.dp),
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (detail.freeleech) {
+                                        Surface(
+                                            shape = TbdPillShape,
+                                            color = scheme.tertiaryContainer.copy(alpha = 0.94f),
+                                            contentColor = scheme.onTertiaryContainer,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.AutoAwesome,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(13.dp),
+                                                )
+                                                Text(
+                                                    text = "Freeleech",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (state.torrentDetailOffline) {
+                                        OfflineChip()
+                                    }
+                                }
+                                Text(
+                                    text = listOfNotNull(categoryStat, addedStat).joinToString(" · "),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "View",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
-                    if (detail.freeleech) {
-                        Surface(
-                            shape = TbdPillShape,
-                            color = scheme.tertiaryContainer.copy(alpha = 0.94f),
-                            contentColor = scheme.onTertiaryContainer,
-                            shadowElevation = 2.dp,
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(12.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AutoAwesome,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Text(
-                                    text = "Freeleech",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = detail.title,
+                                    style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                                if (resolvedPoster.isNotBlank()) {
+                                    Surface(
+                                        shape = TbdPillShape,
+                                        color = Color.Black.copy(alpha = 0.48f),
+                                        contentColor = Color.White,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Fullscreen,
+                                                contentDescription = "View full thumbnail",
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Text(
+                                                text = "View full poster",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
-                    if (state.torrentDetailOffline) {
+                    } else {
+                        val heroThumbH = when (posterAspect) {
+                            PosterAspect.PORTRAIT -> 264.dp
+                            PosterAspect.SQUARE -> 208.dp
+                            PosterAspect.LANDSCAPE -> 186.dp
+                        }
+                        val heroThumbW = when (posterAspect) {
+                            PosterAspect.PORTRAIT -> 176.dp
+                            PosterAspect.SQUARE -> 208.dp
+                            PosterAspect.LANDSCAPE -> 248.dp
+                        }
                         Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(12.dp),
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 20.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            OfflineChip()
+                            AdaptivePosterFrame(
+                                url = resolvedPoster,
+                                category = categoryStat.orEmpty(),
+                                seedKey = detail.id.ifBlank { detail.title },
+                                contentDescription = detail.title,
+                                shape = posterShape,
+                                targetRatio = posterAspect.ratio,
+                                rimHighlight = true,
+                                modifier = Modifier.size(width = heroThumbW, height = heroThumbH),
+                            )
+                        }
+                        if (detail.freeleech) {
+                            Surface(
+                                shape = TbdPillShape,
+                                color = scheme.tertiaryContainer.copy(alpha = 0.94f),
+                                contentColor = scheme.onTertiaryContainer,
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = "Freeleech",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                        if (state.torrentDetailOffline) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(12.dp),
+                            ) {
+                                OfflineChip()
+                            }
+                        }
+                        if (resolvedPoster.isNotBlank()) {
+                            Surface(
+                                shape = TbdPillShape,
+                                color = Color.Black.copy(alpha = 0.56f),
+                                contentColor = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Fullscreen,
+                                        contentDescription = "View full thumbnail",
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = "View",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -987,6 +1112,7 @@ private fun ColumnScope.TorrentDetailContent(detail: TorrentDetail, state: UiSta
                             ScreenshotImage(
                                 url = detail.screenshots[page],
                                 contentDescription = "Screenshot ${page + 1}",
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(16f / 9f)

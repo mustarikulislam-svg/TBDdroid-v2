@@ -66,21 +66,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.torrentbd.app.MainViewModel
 import com.torrentbd.app.ReferenceDoc
 import com.torrentbd.app.ReferenceSection
 import com.torrentbd.app.Tbd
-import com.torrentbd.app.TbdImages
 import com.torrentbd.app.UiState
 
 private enum class VaultTab(val label: String) {
@@ -915,34 +910,19 @@ private fun VaultLibrarySection(state: UiState, vm: MainViewModel) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 64.dp, height = 48.dp)
-                                    .clip(RoundedCornerShape(14.dp)),
-                            ) {
-                                ExpressiveCategoryPoster(
-                                    category = t.category,
-                                    seedKey = t.id.ifBlank { t.title },
-                                    compact = true,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                if (resolvedPoster.isNotBlank() && !LocalDataSaver.current) {
-                                    val context = LocalContext.current
-                                    val request = remember(context, resolvedPoster) {
-                                        ImageRequest.Builder(context)
-                                            .data(resolvedPoster)
-                                            .crossfade(true)
-                                            .build()
-                                    }
-                                    AsyncImage(
-                                        model = request,
-                                        imageLoader = TbdImages.loader(context),
-                                        contentDescription = t.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                            }
+                            val posterAspect = resolvePosterAspect(t.category)
+                            val rowThumbH = 72.dp
+                            val rowThumbW = rowThumbnailWidth(rowThumbH, posterAspect)
+                            AdaptivePosterFrame(
+                                url = resolvedPoster,
+                                category = t.category,
+                                seedKey = t.id.ifBlank { t.title },
+                                contentDescription = t.title,
+                                shape = RoundedCornerShape(14.dp),
+                                targetRatio = posterAspect.ratio,
+                                compact = true,
+                                modifier = Modifier.size(width = rowThumbW, height = rowThumbH),
+                            )
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -951,7 +931,7 @@ private fun VaultLibrarySection(state: UiState, vm: MainViewModel) {
                                     text = t.title,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
